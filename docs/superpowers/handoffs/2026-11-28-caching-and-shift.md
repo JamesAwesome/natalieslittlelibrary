@@ -1,45 +1,64 @@
 # Handoff: caching and layout shift
 
-Updated 2026-11-28. The design is approved and the implementation plan is
-committed. The next session builds PR 1.
+Updated 2026-11-28. PR 1 (caching, Tasks 1–10) is open as #24 on the branch
+`caching-and-shift`. The next session builds PR 2, but only after the
+maintainer has merged #24.
 
 ## Start here
 
-1. Work on the branch `caching-and-shift`. Rebase it on `main` first. Every
-   change reaches `main` through a pull request (see `AGENTS.md`).
-2. Read the plan, `docs/superpowers/plans/2026-11-28-caching-and-shift.md`,
-   and the design it implements,
-   `docs/superpowers/specs/2026-11-28-caching-and-shift-design.md`.
+1. Check that #24 is merged. If it isn't, stop: PR 2 is cut from a `main`
+   that contains it.
+2. Cut a new branch, `layout-shift`, from an up-to-date `main`. Every change
+   reaches `main` through a pull request (see `AGENTS.md`).
+3. Read the plan, `docs/superpowers/plans/2026-11-28-caching-and-shift.md`,
+   **PR 2: Tasks 11–13**, and the design it implements,
+   `docs/superpowers/specs/2026-11-28-caching-and-shift-design.md`
+   ("PR 2: layout shift").
    - The design is the source of truth. Don't reopen what it decided. Calls
      marked **(call)** were checked by the maintainer while reading.
-3. Build **PR 1: Tasks 1–10**, with `superpowers:subagent-driven-development`.
+4. Build Tasks 11–13 with `superpowers:subagent-driven-development`.
    - Every task gets the ordinary task review and an antagonist pass
      (`.claude/agents/antagonist.md`). Their findings go back into the fix loop
      before the next task starts.
-4. **The maintainer wants a clean session for each major step.** Task 10 ends
-   with `gh pr create`. Then stop:
-   - Update this handoff for PR 2 (Tasks 11–13, on a new branch `layout-shift`
-     from `main` after PR 1 merges).
-   - Update the `caching-and-shift` memory.
-   - Alert the maintainer.
-   - Merging waits for the maintainer's approval.
-5. Committed text says "the maintainer", never a name.
+5. Task 13 ends with `gh pr create`. Then stop, update this handoff and the
+   `caching-and-shift` memory, and alert the maintainer. Merging and the
+   release wait for the maintainer's approval.
+6. Committed text says "the maintainer", never a name.
+
+## What changed in PR 1 that PR 2 must know
+
+- **`wallKey` takes a member.** It is now `wallKey(member | null)` and returns
+  `wall:<member id>:<path>`, so wall places are per member, and `/mine` counts
+  as `/`. The preview's remembered wall uses `wallKey({ id: "preview" })`.
+- **The dev preview has `&remember` and `&grow`** (Task 9). Task 11 adds
+  `&loadfor=<ms>` next to them, in `src/client/preview/preview.tsx`.
+- **The preview root is in `<StrictMode>`.** In Task 9, StrictMode's replayed
+  layout effects hid a production-only race. For timing-sensitive probes, run
+  without StrictMode. In PR 1 that was a scratch-only toggle, never committed.
+- **The preview adds `#root.has-tab-bar` during render.** App now does the
+  same (PR 1's last fix), so the preview and the real boot agree on the
+  bottom padding.
+- **`CoverWall` tiles carry `data-copy-id`**, and `useKeepInView` runs inside
+  `CoverWall`. Task 12's placeholders must not be `.wall-tile[data-copy-id]`,
+  or the hook would treat them as covers.
+- **The antagonist techniques file** has a new section, "Caching and shift
+  (2026-11-28)". Task 13 adds its entry, "The skeleton swap doesn't shift",
+  to that section.
+  - The file is now about 180 lines. Its own header asks for under 100, so a
+    trim is due; that's for the maintainer to decide.
 
 ## Evidence the next steps can reuse
 
-- **The design review's probes** (`anch.mjs`, `cls.mjs`, `cls2.mjs`, `geo.mjs`)
-  are still in session `bff88c04`'s scratchpad, under `probe/`. They may vanish.
-  The plan says how to rebuild what Tasks 9 and 11 need from
-  `scripts/shoot.mjs`.
-  - `anch.mjs`: native scroll anchoring against a chips-row correction.
-  - `cls.mjs`: a buffered `layout-shift` observer, with a 100px-insert control.
-- **Upstream cover behaviour** was observed with curl on the preview fixtures'
-  ids (`src/client/preview/fixtures.ts`). The design records it under "How the
-  cover hosts answer", and the Task 3 fixtures are shaped like it.
-- **The stored Google cover URL** (`googleCover` in
-  `src/worker/booklookup/sources.ts`) is
-  `…/books/content?id=…&printsec=frontcover&img=1&zoom=1&source=gbs_api`.
-  That fits the design's `gb` shape, so Google covers are proxied too.
+The Task 9 probes are in session `283e085a`'s scratchpad. They may vanish.
+- `antag9-probe.mjs`: headless Chrome over CDP on the dev preview, with
+  `captureBeyondViewport: false`, an eval hook, and the first visible tile's
+  `copyId` and `top` read before and after a refresh. Task 11's
+  `measure.mjs` can start from it, or from `scripts/shoot.mjs` as the plan
+  says.
+- The antagonist's `&r24`/`&r25` preview patch (in `antag-t9/`) put 24 or 25
+  covers on the first visit, to cross the rail threshold. Crossing it changes
+  `.wall[data-rail]` padding and the tile width, which is exactly the shift
+  Task 12 reserves for on Mine.
 
 ## Tools already in the repo
 
@@ -47,22 +66,21 @@ committed. The next session builds PR 1.
   sticky UI or measurements, copy it to the scratchpad with
   `captureBeyondViewport: false` and an eval hook.
 - **The dev preview** is at `/src/client/preview/preview.html?view=wall`
-  (`&loading`, `&q=`, `&status=`, `&collection=`).
-  - Task 9 adds `&remember` and `&grow`.
-  - Task 11 adds `&loadfor=<ms>`.
-  - The real screens need a Google sign-in, which only the maintainer can do.
+  (`&loading`, `&q=`, `&status=`, `&collection=`, `&remember`, `&grow`).
+  The real screens need a Google sign-in, which only the maintainer can do.
+  The local D1 has no members.
 
 ## Off limits
 
 - `storygraph_export.csv` and `.dev.vars` (`AGENTS.md`).
-- Don't fetch covers by the library's own ISBNs. Use the preview fixtures' ids
-  or well-known public ISBNs.
+- Don't fetch covers by the library's own ISBNs. Use the preview fixtures'
+  ids (`12645114`, `110556`, `109033`, `10541361`, `103292`).
 - No `wrangler deploy`, and no `--remote` writes. Releases are tags the
   maintainer approves.
 
-## Still open from earlier releases
+## Still open
 
-Phone checks the maintainer hasn't done yet:
-- **v0.9.0:** iOS doesn't zoom when the find box is tapped; the search key
-  dismisses the keyboard; the 104px row feels right.
+- **#24's post-release checks and phone checks** are listed in its body.
+- **v0.9.0 phone checks:** iOS doesn't zoom when the find box is tapped; the
+  search key dismisses the keyboard; the 104px row feels right.
 - **Earlier ones:** listed in the release PRs (#18, #21, #22).
