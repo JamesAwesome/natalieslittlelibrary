@@ -18,6 +18,10 @@ test.each([
   "https://u@covers.openlibrary.org/b/id/1-M.jpg", "https://books.google.com/books?id=x", "https://books.google.com/books/content?id=x&x=1",
   "https://books.google.com/books/content?id=x&id=y", "https://books.google.com/books/content?printsec=frontcover",
   "https://covers.invalid/b/id/1-M.jpg", "not a url",
+  "https://covers.openlibrary.org/b/id/0012645114-M.jpg", "https://covers.openlibrary.org/b/olid/OL0123M-M.jpg",
+  "https://evilopenlibrary.org/b/id/1-M.jpg", "https://covers.openlibrary.org.evil.test/b/id/1-M.jpg",
+  "https://evil.covers.openlibrary.org/b/id/1-M.jpg", "https://:p@covers.openlibrary.org/b/id/1-M.jpg",
+  "https://covers.openlibrary.org/b/id/1-M.jpg#x",
 ])("%s stays direct", (url) => expect(coverRoute(url)).toBeNull());
 
 test("the upstream is rebuilt on the fixed host; ol always asks with default=false", () => {
@@ -30,6 +34,9 @@ test.each([
   ["/covers/ol/b/id%2F1-M.jpg", ""], ["/covers/ol/b/isbn/9780141439518-M.jpg", ""], ["/covers/ol//evil.test/b/id/1-M.jpg", ""],
   ["/covers/ol/b/id/1-M.jpg", "?default=false&x=1"], ["/covers/ol/b/id/1-M.jpg\\", ""], ["/covers/gb/books", "?id=x"],
   ["/covers/gb/books/content", "?id=x@evil.test"], ["/covers/gb/books/content", "?id=x%26host%3Devil"], ["/covers/gb/books/content", ""],
+  ["/covers/ol/b/id/0012645114-M.jpg", ""], ["/covers/ol/b/olid/OL0123M-M.jpg", ""],
+  ["/covers/ol/b/id/x-M.jpg", ""], ["/covers/ol/b/id/1-X.jpg", ""],
+  ["/covers/gb/books/content", "?id=x&zoom=12"], ["/covers/gb/books/content", "?id=x&source=a/b"],
 ])("hostile %s%s is refused", (path, search) => expect(coverTarget(path, search)).toBeNull());
 
 test("every accepted target fetches only its own host", () => {

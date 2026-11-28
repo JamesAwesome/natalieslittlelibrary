@@ -7,7 +7,7 @@ export type CoverSource = "ol" | "gb";
 const OL_HOST = "covers.openlibrary.org";
 const GB_HOST = "books.google.com";
 
-const OL_PATH = /^\/b\/(?:id\/\d+|olid\/OL\d+M)-[SML]\.jpg$/;
+const OL_PATH = /^\/b\/(?:id\/[1-9]\d*|olid\/OL[1-9]\d*M)-[SML]\.jpg$/;
 const GB_PATH = "/books/content";
 
 // Canonical order; each key is allowed once, with a value of this shape.
