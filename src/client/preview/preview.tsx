@@ -75,6 +75,7 @@ function TabBarView() {
 
 // &kind=friend|holding|… picks another wall, &loading shows the skeleton, &empty shows an empty wall,
 // &status=out|home|unlabelled, &collection=<id> and &q=<words> start with that filter.
+// &loadfor=<ms> shows the skeleton for that long, then the wall (&loading alone shows it forever).
 // &remember loads it instead as a screen does: drawn from the read memory, refreshed 600ms later, its place kept.
 function WallView() {
   return new URLSearchParams(location.search).has("remember") ? <RememberedWall /> : <FixtureWall />;
@@ -112,13 +113,22 @@ function FixtureWall() {
     status: (params.get("status") as Status | null) ?? ALL.status, collectionId: params.get("collection") ?? ALL.collectionId,
     q: params.get("q") ?? undefined,
   });
+  const loadFor = Number(params.get("loadfor"));
+  const [waiting, setWaiting] = useState(loadFor > 0);
+  useEffect(() => {
+    if (!(loadFor > 0)) return;
+    const timer = setTimeout(() => setWaiting(false), loadFor);
+    return () => clearTimeout(timer);
+  }, [loadFor]);
+  // Screens pass no items and no collections while loading, so the preview does too.
+  const loading = params.has("loading") || waiting;
   return (
     <>
       <main>
         <CoverWall
           kind={kind} title={kind === "holding" ? "Holding" : kind === "mine" ? "My books" : "Ann"}
-          items={params.has("empty") ? [] : WALL} collections={WALL_COLLECTIONS} filter={filter} onFilter={setFilter}
-          onNewCollection={() => {}} loading={params.has("loading")}
+          items={params.has("empty") || loading ? [] : WALL} collections={loading ? [] : WALL_COLLECTIONS} filter={filter} onFilter={setFilter}
+          onNewCollection={() => {}} loading={loading}
           empty={<p>You haven’t added any books yet.</p>}
         />
       </main>
