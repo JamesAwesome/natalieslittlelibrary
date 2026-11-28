@@ -59,21 +59,34 @@ export function CoverWall(props: Props) {
   const chipsShown = chips && !loading && (items.length > 0 || kind === "mine");
   // The find box rides in the chips row, under the chips on a phone; with no books there is nothing to find.
   const find = chipsShown && items.length > 0;
+  // While loading, items is empty whatever the wall will hold, so the skeleton reserves from the kind alone: the
+  // pinned row (with its find box) on the walls that have chips, and the rail's room on Mine, which has the rail
+  // with any real library. The rest are short and can't know yet.
+  const reserve = !!loading;
   useKeepInView(filter, !!loading);
   const pick = (letter: string) => document.getElementById(letterId(letter))?.scrollIntoView({ block: "start", behavior: "instant" });
 
   return (
-    <div className="wall" data-chips={chipsShown ? "" : undefined} data-find={find ? "" : undefined} data-rail={railRoom ? "" : undefined}>
+    <div className="wall" data-chips={chipsShown || (reserve && chips) ? "" : undefined} data-find={find || (reserve && chips) ? "" : undefined}
+      data-rail={railRoom || (reserve && kind === "mine") ? "" : undefined}>
       <h1 ref={props.headingRef} tabIndex={props.headingRef ? -1 : undefined}><Name>{title}</Name></h1>
+      {/* While loading: the real boxes, empty, so the first cover lands where it will stay. */}
+      {loading && <p className="wall-count" aria-hidden="true">{"\u00a0"}</p>}
       {!props.incomplete && !loading && items.length > 0 && <p className="wall-count">{countLine(shown, owner)}</p>}
       {props.top && <div className="wall-top">{props.top}</div>}
       {/* Where the chips row (or the grid) starts in the page: the place a wall restores to is measured from here,
           so what sits above it (an open list, a form) can differ between visits. Not sticky, so never moves. */}
       {!loading && <div {...{ [WALL_ANCHOR]: "" }} />}
       {loading ? (
-        <div className="wall-grid wall-skeleton" aria-hidden="true">
-          {Array.from({ length: 9 }, (_, i) => <div key={i} className="wall-skeleton-tile" />)}
-        </div>
+        <>
+          {chips && <div className="wall-chips" aria-hidden="true" />}
+          <section className="wall-group" aria-hidden="true">
+            <div className="wall-letter">{"\u00a0"}</div>
+            <div className="wall-grid wall-skeleton">
+              {Array.from({ length: 9 }, (_, i) => <div key={i} className="wall-skeleton-tile" />)}
+            </div>
+          </section>
+        </>
       ) : items.length === 0 && !chipsShown ? <div className="wall-empty">{props.empty}</div> : (
         <>
           {chipsShown && (
