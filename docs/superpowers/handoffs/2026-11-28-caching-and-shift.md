@@ -1,29 +1,27 @@
 # Handoff: caching and layout shift
 
-Updated 2026-11-28. PR 1 (caching, Tasks 1–10) is open as #24 on the branch
-`caching-and-shift`. The next session builds PR 2, but only after the
-maintainer has merged #24.
+Updated 2026-11-28. PR 1 (caching, Tasks 1–10) merged as #24 and was
+released as v0.10.0. The next session builds PR 2.
 
 ## Start here
 
-1. Check that #24 is merged. If it isn't, stop: PR 2 is cut from a `main`
-   that contains it.
-2. Cut a new branch, `layout-shift`, from an up-to-date `main`. Every change
-   reaches `main` through a pull request (see `AGENTS.md`).
-3. Read the plan, `docs/superpowers/plans/2026-11-28-caching-and-shift.md`,
+1. Work on the branch `layout-shift`, which was cut from `main` after #24
+   merged and holds only this handoff update. Rebase it on `main` first.
+   Every change reaches `main` through a pull request (see `AGENTS.md`).
+2. Read the plan, `docs/superpowers/plans/2026-11-28-caching-and-shift.md`,
    **PR 2: Tasks 11–13**, and the design it implements,
    `docs/superpowers/specs/2026-11-28-caching-and-shift-design.md`
    ("PR 2: layout shift").
    - The design is the source of truth. Don't reopen what it decided. Calls
      marked **(call)** were checked by the maintainer while reading.
-4. Build Tasks 11–13 with `superpowers:subagent-driven-development`.
+3. Build Tasks 11–13 with `superpowers:subagent-driven-development`.
    - Every task gets the ordinary task review and an antagonist pass
      (`.claude/agents/antagonist.md`). Their findings go back into the fix loop
      before the next task starts.
-5. Task 13 ends with `gh pr create`. Then stop, update this handoff and the
+4. Task 13 ends with `gh pr create`. Then stop, update this handoff and the
    `caching-and-shift` memory, and alert the maintainer. Merging and the
    release wait for the maintainer's approval.
-6. Committed text says "the maintainer", never a name.
+5. Committed text says "the maintainer", never a name.
 
 ## What changed in PR 1 that PR 2 must know
 
@@ -80,7 +78,26 @@ The Task 9 probes are in session `283e085a`'s scratchpad. They may vanish.
 
 ## Still open
 
-- **#24's post-release checks and phone checks** are listed in its body.
+- **v0.10.0 post-release checks.** A read-only curl of the live site on
+  2026-11-28 confirmed:
+  - `/assets/*.js` sends exactly one `public, max-age=31536000, immutable`.
+  - `/` and the manifest still revalidate.
+  - The page has two preload links.
+  - `/covers/ol/b/id/12645114-M.jpg` (the archive.org redirect chain) is a
+    200 `image/jpeg`, and a `HIT` on the second request.
+  - A missing cover is a 404 with `max-age=86400`, and a `HIT` on the second
+    request.
+
+  Still to do:
+  - A live Google cover. The fixtures have no Google id.
+  - Workers Logs' cover classes over the first days. Mostly `image` is
+    good. Mostly `error`, or `missing` for Google, means a host is refusing
+    Cloudflare.
+- **v0.10.0 phone checks** are listed in #24's body:
+  - back to the wall, including the very end of a long wall;
+  - no cover flicker on a second visit;
+  - iOS momentum scrolling during a refresh;
+  - sign-out then sign-in as someone else.
 - **v0.9.0 phone checks:** iOS doesn't zoom when the find box is tapped; the
   search key dismisses the keyboard; the 104px row feels right.
 - **Earlier ones:** listed in the release PRs (#18, #21, #22).
