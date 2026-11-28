@@ -342,3 +342,18 @@ test("someone else's shelf reports the friends tab", async () => {
   await waitFor(() => expect(setTab).toHaveBeenCalledWith("friends"));
   expect(setTab).toHaveBeenCalledTimes(1);
 });
+
+test("while loading, the top holds one hidden line the height of \"Owned by\"; once loaded, the line itself", async () => {
+  vi.mocked(api.getShelf).mockResolvedValue(shelfOf(beach, []));
+  const { container } = show();
+  const top = container.querySelector(".wall-top")!;
+  expect(top.children).toHaveLength(1);
+  expect(top.firstElementChild!.tagName).toBe("P");
+  expect(top.firstElementChild).toHaveAttribute("aria-hidden", "true");
+  expect(top.textContent).toBe("\u00a0");
+  expect(top.querySelectorAll("button, a, input")).toHaveLength(0);
+  await screen.findByText("Beach house");
+  const loaded = container.querySelector(".wall-top")!;
+  expect(loaded.textContent).toContain("Owned by Natalie");
+  expect(loaded.querySelector('[aria-hidden="true"]')).toBeNull();
+});

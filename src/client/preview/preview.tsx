@@ -2,7 +2,7 @@
 // Open /src/client/preview/preview.html?view=<name>. Not linked from the app and not in the production build.
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Book, Cover, type CoverSize } from "../screens/BookCard";
+import { Book, Cover, Name, type CoverSize } from "../screens/BookCard";
 import { BookBack, Copy, PublicBook } from "../screens/CopyPage";
 import { FriendRows } from "../screens/Members";
 import { TabBar } from "../TabBar";
@@ -76,6 +76,7 @@ function TabBarView() {
 // &kind=friend|holding|… picks another wall, &loading shows the skeleton, &empty shows an empty wall,
 // &status=out|home|unlabelled, &collection=<id> and &q=<words> start with that filter.
 // &loadfor=<ms> shows the skeleton for that long, then the wall (&loading alone shows it forever).
+// &owned, on a collection kind, gives the wall the top line Shelf gives it: a hidden line while loading, then "Owned by Ann".
 // &remember loads it instead as a screen does: drawn from the read memory, refreshed 600ms later, its place kept.
 function WallView() {
   return new URLSearchParams(location.search).has("remember") ? <RememberedWall /> : <FixtureWall />;
@@ -129,6 +130,7 @@ function FixtureWall() {
           kind={kind} title={kind === "holding" ? "Holding" : kind === "mine" ? "My books" : "Ann"}
           items={params.has("empty") || loading ? [] : WALL} collections={loading ? [] : WALL_COLLECTIONS} filter={filter} onFilter={setFilter}
           onNewCollection={() => {}} loading={loading}
+          top={params.has("owned") && kind.endsWith("collection") ? (loading ? <p aria-hidden="true">{"\u00a0"}</p> : <p>Owned by <Name>Ann</Name></p>) : undefined}
           empty={<p>You haven’t added any books yet.</p>}
         />
       </main>
