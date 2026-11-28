@@ -51,7 +51,8 @@ function FriendRow({ person, count }: { person: Person; count: number | undefine
 }
 
 function List({ member, returnTo }: Omit<Props, "id">) {
-  const { state, retry, lose } = useLoaded(async () => (await listMembers()).members, member !== null);
+  const { state, retry, lose } = useLoaded(async () => (await listMembers()).members, member !== null,
+    member && { key: "read:members", member: member.id });
   const [counts, setCounts] = useState<Record<string, number>>({});
   const people = state.status === "ok" && member !== null ? others(state.data, member.id) : null;
   const key = people?.map((p) => p.id).join("\n");
@@ -90,7 +91,7 @@ function FriendWall({ id, member, returnTo }: Props & { id: string }) {
   const { state, retry } = useLoaded(async () => {
     const { owner, collections } = await memberCollections(id);
     return { owner, collections, ...(await loadShelves(collections)) };
-  }, member !== null);
+  }, member !== null, member && { key: `read:member:${id}`, member: member.id, keep: (w) => w.failed === 0 });
   const ready = state.status === "ok";
   const [filter, setFilter] = useWallPlace(wallKey(), ready, ready ? state.data.collections.map((c) => c.id) : []);
   // The friend's name once known, kept through a failed read and Try again, so the h1 never flickers back.

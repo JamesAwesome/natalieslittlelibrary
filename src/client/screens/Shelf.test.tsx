@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { clearCount, remember } from "../readMemory";
 import { ShellContext } from "../shell";
 import { Shelf } from "./Shelf";
 import { ann, item, me, shelfOf, summary } from "./shelfFixtures";
@@ -149,6 +150,17 @@ test("a 404 on load (removed member, deleted collection) is not-found, not an er
   show();
   expect(await screen.findByText("That collection isn't here.")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a 404 on a remembered shelf is gone and forgets it", async () => {
+  remember("read:shelf:k2", me.id, shelfOf(beach, []), clearCount());
+  let refuse: (e: unknown) => void = () => {};
+  vi.mocked(api.getShelf).mockReturnValue(new Promise((_, r) => { refuse = r; }));
+  show();
+  expect(screen.getByRole("heading", { level: 1, name: "Beach house" })).toBeInTheDocument();
+  await act(async () => refuse(new api.ApiError(404, null)));
+  expect(screen.getByText("That collection isn't here.")).toBeInTheDocument();
+  expect(sessionStorage.getItem("read:shelf:k2")).toBeNull();
 });
 
 test("a 401 on load shows sign-in back to the shelf", async () => {

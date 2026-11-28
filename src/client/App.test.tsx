@@ -1,8 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
+import { clearCount, remember } from "./readMemory";
 
 vi.mock("./api");
 
@@ -17,8 +18,7 @@ beforeEach(() => {
   reload.mockReset();
   assign.mockReset();
   vi.stubGlobal("location", { pathname: "/", search: "", hash: "", reload, assign });
-  // This runtime's own localStorage is not usable and warns when touched (the labels page reads it).
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+  // localStorage is the test setup's in-memory one (the labels page and the read memory's epoch use it).
   // Walls save their place per path as they unmount; each test starts with none.
   sessionStorage.clear();
 });
@@ -457,4 +457,93 @@ test("the sign-out notice clears when the member tries again", async () => {
   await screen.findByRole("alert");
   await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+});
+
+// The boot read remembers the member, so a return visit draws at once and /api/me checks behind it.
+const ann = { id: "2", name: "Ann", email: "a@example.com", pictureUrl: null, isAdmin: false };
+const readKeys = () => Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i)).filter((k) => k?.startsWith("read:"));
+const hi = (name: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === `Hi, ${name}`;
+
+function rememberNatalie() {
+  remember("read:me", natalie.id, natalie, clearCount());
+  remember("read:mine:requests", natalie.id, [], clearCount());
+}
+
+test("a remembered member draws the screen before /api/me answers", () => {
+  rememberNatalie();
+  vi.mocked(api.getMe).mockReturnValue(new Promise(() => {}));
+  vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
+  vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));
+  render(<App />);
+  expect(screen.getByRole("heading", { level: 1, name: "My books" })).toBeInTheDocument();
+  expect(main()).toBeInTheDocument();
+});
+
+test.each([
+  ["another member", ann],
+  ["signed out", null],
+])("/api/me answering %s after a remembered member clears, bumps the epoch and reloads", async (_name, answer) => {
+  at("/more");
+  rememberNatalie();
+  let seen: { epoch: string | null; keys: unknown[] } | undefined;
+  reload.mockImplementation(() => { seen = { epoch: localStorage.getItem("read-epoch"), keys: readKeys() }; });
+  let land: (m: typeof answer) => void = () => {};
+  vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
+  render(<App />);
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  await act(async () => land(answer));
+  expect(reload).toHaveBeenCalledOnce();
+  expect(seen).toEqual({ epoch: "1", keys: [] });
+  // The reload is the only way on: no other member's screen, and no sign-in, is drawn before it.
+  expect(screen.queryByText(hi("Ann"))).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
+});
+
+test("signed out with nothing remembered neither reloads nor bumps the epoch", async () => {
+  render(<App />);
+  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+  expect(localStorage.getItem("read-epoch")).toBeNull();
+});
+
+test("the same member answering is remembered, and the screen stays", async () => {
+  at("/more");
+  rememberNatalie();
+  vi.mocked(api.getMe).mockResolvedValue({ ...natalie, name: "Nat" });
+  render(<App />);
+  expect(await screen.findByText(hi("Nat"))).toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+  expect(JSON.parse(sessionStorage.getItem("read:me")!).data.name).toBe("Nat");
+});
+
+test("a 503 with a remembered member keeps the screen; with nothing remembered it is the trouble page", async () => {
+  const { ApiError } = await vi.importActual<typeof import("./api")>("./api");
+  vi.mocked(api.getMe).mockRejectedValue(new ApiError(503, "unavailable"));
+  at("/more");
+  rememberNatalie();
+  const { unmount } = render(<App />);
+  await waitFor(() => expect(api.getMe).toHaveBeenCalled());
+  await act(async () => {});
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+  unmount();
+  sessionStorage.clear();
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("The library is having trouble right now.");
+});
+
+test("the sign-in link bumps the epoch when followed", async () => {
+  // jsdom can't follow the link; stop it trying, which leaves React's handler to run.
+  const stay = (e: Event) => e.preventDefault();
+  document.addEventListener("click", stay);
+  render(<App />);
+  const link = await screen.findByRole("link", { name: "Sign in with Google" });
+  expect(localStorage.getItem("read-epoch")).toBeNull();
+  fireEvent.click(link);
+  expect(localStorage.getItem("read-epoch")).toBe("1");
+  // A middle click (open in a new tab) fires only auxclick.
+  fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+  expect(localStorage.getItem("read-epoch")).toBe("2");
+  document.removeEventListener("click", stay);
 });

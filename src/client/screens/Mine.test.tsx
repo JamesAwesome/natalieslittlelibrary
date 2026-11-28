@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { clearCount, remember } from "../readMemory";
 import { Mine } from "./Mine";
 import { ann, item, me, shelfOf, summary } from "./shelfFixtures";
 
@@ -98,6 +99,35 @@ test("coming back restores the chips and scroll once the wall, requests and all,
   expect(screen.getByRole("button", { name: "Collection: Beach house" })).toBeInTheDocument();
   expect(covers()).toEqual(["/copies/c"]);
   scrollTo.mockRestore();
+});
+
+test("a return visit draws the remembered wall with no skeleton", () => {
+  remember("read:mine:wall", me.id, { collections: [home, beach], items: [...homeItems, ...beachItems], failed: 0 }, clearCount());
+  remember("read:mine:requests", me.id, [], clearCount());
+  sessionStorage.setItem(`wall:${location.pathname}`, JSON.stringify({ filter: { status: "all", collectionId: "k2" }, scrollY: 300 }));
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
+  vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));
+  const { container } = show();
+  expect(container.querySelector(".wall-skeleton")).toBeNull();
+  // The place is restored on the first render, against the remembered wall.
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 300);
+  expect(screen.getByRole("button", { name: "Collection: Beach house" })).toBeInTheDocument();
+  expect(covers()).toEqual(["/copies/c"]);
+  scrollTo.mockRestore();
+});
+
+test("a partial wall is not remembered", async () => {
+  setup();
+  vi.mocked(api.getShelf).mockImplementation(async (id) => {
+    if (id === "k2") throw new api.ApiError(500, null);
+    return shelfOf(home, homeItems);
+  });
+  show();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Some books couldn’t load.");
+  // The requests landed whole, so they are remembered; the wall with a shelf missing is not.
+  expect(sessionStorage.getItem("read:mine:requests")).not.toBeNull();
+  expect(sessionStorage.getItem("read:mine:wall")).toBeNull();
 });
 
 test("no collections: the empty line with pair, import, friends and holding links", async () => {
