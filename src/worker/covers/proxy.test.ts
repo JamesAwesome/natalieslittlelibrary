@@ -97,8 +97,11 @@ const hangs: Route = (init) =>
   new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true }));
 
 test("the archive.org chain is followed to the image, which is kept a year and stored", async () => {
-  const t = setup({ [OL_UPSTREAM]: redirect(ARCHIVE), [ARCHIVE]: redirect(IA), [IA]: archiveImage });
+  const [hop1, hop2] = [chunks(), chunks()];
+  const t = setup({ [OL_UPSTREAM]: redirect(ARCHIVE, hop1.stream), [ARCHIVE]: redirect(IA, hop2.stream), [IA]: archiveImage });
   const res = await t.send(OL_ROUTE);
+  // The redirects' bodies are discarded, not left open.
+  expect([hop1.seen.cancelled, hop2.seen.cancelled]).toEqual([true, true]);
   expect(res.status).toBe(200);
   expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
   expect(res.headers.get("content-type")).toBe("image/jpeg");
@@ -223,74 +226,199 @@ test("HEAD before any GET fetches, stores the GET-keyed entry, and answers heade
 const image = (body: BodyInit | null, headers: Record<string, string> = {}) => () =>
   new Response(body, { status: 200, headers: { "content-type": "image/jpeg", ...headers } });
 
-const endless = chunks();
-const liesLow = chunks(6);
+type ErrorRow = {
+  routes: Record<string, Route>;
+  source?: "ol" | "gb"; // default ol
+  fetches?: number; // default 1
+  timeoutMs?: number; // only the timeout rows shorten it, so the 2 MB rows can't pass by timing out
+  log?: string; // the exact log line, when the row pins it
+  check?: () => void;
+};
 
-test.each<[string, Record<string, Route>, number, (() => void)?]>([
-  ["a 5xx", { [OL_UPSTREAM]: () => new Response("busy", { status: 503 }) }, 1],
-  ["a timeout before the answer", { [OL_UPSTREAM]: hangs }, 1],
+// Each row is built inside its own test, so no stream is shared between rows.
+test.each<[string, () => ErrorRow]>([
   [
-    "a timeout while the body is read",
-    { [OL_UPSTREAM]: image(new ReadableStream({ pull: () => new Promise(() => {}) }, { highWaterMark: 0 })) },
-    1,
-  ],
-  ["text/html", { [OL_UPSTREAM]: () => new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } }) }, 1],
-  ["an empty image", { [OL_UPSTREAM]: image(null) }, 1],
-  ["a content-length over 2 MB", { [OL_UPSTREAM]: image(JPEG, { "content-length": String(MB2 + 1) }) }, 1],
-  [
-    "a body over 2 MB with no content-length",
-    { [OL_UPSTREAM]: image(endless.stream) },
-    1,
+    "a 5xx",
     () => {
-      expect(endless.seen.cancelled).toBe(true);
-      expect(endless.seen.pulls).toBeLessThanOrEqual(5);
+      const body = chunks();
+      return { routes: { [OL_UPSTREAM]: () => new Response(body.stream, { status: 503 }) }, check: () => expect(body.seen.cancelled).toBe(true) };
     },
   ],
   [
-    "a content-length of 10 that sends 3 MB",
-    { [OL_UPSTREAM]: image(liesLow.stream, { "content-length": "10" }) },
-    1,
+    "a 403",
     () => {
-      expect(liesLow.seen.cancelled).toBe(true);
-      expect(liesLow.seen.pulls).toBeLessThanOrEqual(5);
+      const body = chunks();
+      return { routes: { [OL_UPSTREAM]: () => new Response(body.stream, { status: 403 }) }, check: () => expect(body.seen.cancelled).toBe(true) };
+    },
+  ],
+  [
+    "a timeout before the answer",
+    () => ({ routes: { [OL_UPSTREAM]: hangs }, timeoutMs: 5, log: '{"cover":"ol","class":"error","status":0,"hops":0}' }),
+  ],
+  [
+    "a timeout while the body is read",
+    () => ({
+      routes: { [OL_UPSTREAM]: image(new ReadableStream({ pull: () => new Promise(() => {}) }, { highWaterMark: 0 })) },
+      timeoutMs: 5,
+      log: '{"cover":"ol","class":"error","status":200,"hops":0}',
+    }),
+  ],
+  [
+    "a network error",
+    () => ({
+      routes: {
+        [OL_UPSTREAM]: () => {
+          throw new TypeError("fetch failed");
+        },
+      },
+      log: '{"cover":"ol","class":"error","status":0,"hops":0}',
+    }),
+  ],
+  ["text/html", () => ({ routes: { [OL_UPSTREAM]: () => new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } }) } })],
+  [
+    "a Google 200 text/html kept only seconds",
+    () => ({
+      source: "gb",
+      routes: { [GB_UPSTREAM]: () => new Response("<html></html>", { status: 200, headers: { "content-type": "text/html", "cache-control": "private, max-age=30" } }) },
+      log: '{"cover":"gb","class":"error","status":200,"hops":0}',
+    }),
+  ],
+  ["an empty image", () => ({ routes: { [OL_UPSTREAM]: image(null) } })],
+  [
+    "a content-length of exactly 2 MB",
+    () => {
+      const body = chunks();
+      return { routes: { [OL_UPSTREAM]: image(body.stream, { "content-length": String(MB2) }) }, check: () => expect(body.seen).toEqual({ pulls: 0, cancelled: true }) };
+    },
+  ],
+  [
+    "a body of exactly 2 MB with no content-length",
+    () => {
+      const body = chunks(4);
+      return { routes: { [OL_UPSTREAM]: image(body.stream) }, check: () => expect(body.seen).toEqual({ pulls: 4, cancelled: true }) };
+    },
+  ],
+  [
+    "a body over 2 MB with no content-length",
+    () => {
+      const body = chunks();
+      return {
+        routes: { [OL_UPSTREAM]: image(body.stream) },
+        check: () => {
+          expect(body.seen.cancelled).toBe(true);
+          expect(body.seen.pulls).toBeLessThanOrEqual(5);
+        },
+      };
+    },
+  ],
+  [
+    "a body over 2 MB whose cancel never settles",
+    () => ({
+      routes: {
+        [OL_UPSTREAM]: image(
+          new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(new Uint8Array(CHUNK)), cancel: () => new Promise(() => {}) }, { highWaterMark: 0 }),
+        ),
+      },
+    }),
+  ],
+  [
+    "a content-length of 10 that sends 3 MB",
+    () => {
+      const body = chunks(6);
+      return {
+        routes: { [OL_UPSTREAM]: image(body.stream, { "content-length": "10" }) },
+        check: () => {
+          expect(body.seen.cancelled).toBe(true);
+          expect(body.seen.pulls).toBeLessThanOrEqual(5);
+        },
+      };
     },
   ],
   [
     "more than three hops",
-    {
-      [OL_UPSTREAM]: redirect("https://archive.org/1"),
-      "https://archive.org/1": redirect("https://archive.org/2"),
-      "https://archive.org/2": redirect("https://archive.org/3"),
-      "https://archive.org/3": redirect("https://archive.org/4"),
-      "https://archive.org/4": olDirectImage,
-    },
-    4,
+    () => ({
+      routes: {
+        [OL_UPSTREAM]: redirect("https://archive.org/1"),
+        "https://archive.org/1": redirect("https://archive.org/2"),
+        "https://archive.org/2": redirect("https://archive.org/3"),
+        "https://archive.org/3": redirect("https://archive.org/4"),
+        "https://archive.org/4": olDirectImage,
+      },
+      fetches: 4,
+      log: '{"cover":"ol","class":"error","status":302,"hops":3}',
+    }),
   ],
-  ["a bad redirect", { [OL_UPSTREAM]: redirect("https://evil.test/x") }, 1],
-  ["a redirect with no location", { [OL_UPSTREAM]: () => new Response(null, { status: 302 }) }, 1],
-  ["a 403", { [OL_UPSTREAM]: () => new Response(null, { status: 403 }) }, 1],
-])("%s is a 502, no-store, and not stored", async (name, routes, fetches, check) => {
-  // Only the timeout rows shorten the timeout, so the 2 MB rows can't pass by timing out.
-  const t = setup(routes, name.includes("timeout") ? 5 : undefined);
-  const res = await t.send(OL_ROUTE);
+  [
+    "a bad redirect",
+    () => {
+      const body = chunks();
+      return { routes: { [OL_UPSTREAM]: redirect("https://evil.test/x", body.stream) }, check: () => expect(body.seen.cancelled).toBe(true) };
+    },
+  ],
+  ["a redirect with no location", () => ({ routes: { [OL_UPSTREAM]: () => new Response(null, { status: 302 }) } })],
+  ["a gb 404", () => ({ source: "gb", routes: { [GB_UPSTREAM]: () => new Response(null, { status: 404 }) } })],
+])("%s is a 502, no-store, and not stored", async (_name, make) => {
+  const row = make();
+  const source = row.source ?? "ol";
+  const t = setup(row.routes, row.timeoutMs);
+  const res = await t.send(source === "ol" ? OL_ROUTE : GB_ROUTE);
   expect(res.status).toBe(502);
   expect(res.headers.get("cache-control")).toBe("no-store");
   expect(headerNames(res).every((h) => FIVE_HEADERS.includes(h))).toBe(true);
-  expect(t.calls).toHaveLength(fetches);
+  expect(t.calls).toHaveLength(row.fetches ?? 1);
   expect(t.puts).toEqual([]);
   expect(t.waited.count).toBe(0);
-  if (name.includes("timeout")) expect(t.calls[0]!.init.signal?.aborted).toBe(true);
+  if (row.timeoutMs) expect(t.calls[0]!.init.signal?.aborted).toBe(true);
   expect(t.logs).toHaveLength(1);
-  expect(JSON.parse(t.logs[0]!)).toMatchObject({ cover: "ol", class: "error" });
-  expect(t.logs[0]).not.toContain("openlibrary");
-  check?.();
+  expect(JSON.parse(t.logs[0]!)).toMatchObject({ cover: source, class: "error" });
+  if (row.log) expect(t.logs[0]).toBe(row.log);
+  row.check?.();
 });
 
-test("a gb 404 is an error, not a missing cover", async () => {
-  const t = setup({ [GB_UPSTREAM]: () => new Response(null, { status: 404 }) });
+test("a body just under 2 MB is served", async () => {
+  const big = new Uint8Array(MB2 - 1);
+  const t = setup({ [OL_UPSTREAM]: image(big, { "content-length": String(big.byteLength) }) });
+  const res = await t.send(OL_ROUTE);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-length")).toBe(String(MB2 - 1));
+  expect((await bytes(res)).byteLength).toBe(MB2 - 1);
+});
+
+test.each(["image/jpeg; charset=utf-8", "IMAGE/JPEG", " image/jpeg "])("an upstream content-type of %j is served as exactly image/jpeg", async (type) => {
+  const t = setup({ [OL_UPSTREAM]: image(JPEG, { "content-type": type }) });
+  const res = await t.send(OL_ROUTE);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("image/jpeg");
+});
+
+test("a reordered Google query is fetched and stored under the canonical form", async () => {
+  const canonical = `${GB_ROUTE}&source=gbs_api`;
+  const upstreamUrl = `${GB_UPSTREAM}&source=gbs_api`;
+  const t = setup({ [upstreamUrl]: gbImage });
+  const res = await t.send(`${ORIGIN}/covers/gb/books/content?zoom=1&img=1&printsec=frontcover&id=abc_D-1&source=gbs_api`);
+  expect(res.status).toBe(200);
+  expect(t.calls.map((c) => c.url)).toEqual([upstreamUrl]);
+  expect(t.puts.map((k) => k.url)).toEqual([canonical]);
+});
+
+test("a Google image with no Cache-Control at all is an image, kept a day", async () => {
+  const t = setup({ [GB_UPSTREAM]: image(JPEG) });
   const res = await t.send(GB_ROUTE);
-  expect(res.status).toBe(502);
-  expect(t.puts).toEqual([]);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("public, max-age=86400");
+  expect(t.logs).toEqual(['{"cover":"gb","class":"image","status":200,"hops":0}']);
+});
+
+test("a refused cache put still answers, settles its waitUntil, and logs no URL", async () => {
+  const logs: string[] = [];
+  const up = upstream({ [OL_UPSTREAM]: olDirectImage });
+  const cache: CoverCache = { match: async () => undefined, put: async () => Promise.reject(new Error(`refused ${OL_ROUTE}`)) };
+  const proxy = createCoverProxy({ fetch: up.fetch, cache, log: (line) => logs.push(line) });
+  const pending: Promise<unknown>[] = [];
+  const res = await proxy.handle(new Request(OL_ROUTE), (p) => pending.push(p));
+  expect(res.status).toBe(200);
+  await expect(Promise.all(pending)).resolves.toBeDefined();
+  expect(logs).toEqual(['{"cover":"ol","class":"image","status":200,"hops":0}', '{"cover":"ol","cache":"put failed"}']);
 });
 
 test.each<[string, string]>([

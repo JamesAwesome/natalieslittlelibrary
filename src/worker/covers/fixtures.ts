@@ -4,8 +4,8 @@
 export const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-// Open Library or archive.org pointing on: a 302 with no cache headers.
-export const redirect = (location: string) => () => new Response(null, { status: 302, headers: { location } });
+// Open Library or archive.org pointing on: a 302 with no cache headers. A test can give it a body to see it discarded.
+export const redirect = (location: string, body: BodyInit | null = null) => () => new Response(body, { status: 302, headers: { location } });
 
 // The ia<n>.us.archive.org host at the end of the chain.
 export const archiveImage = () =>

@@ -14,7 +14,7 @@ export type CoverProxyDeps = {
   log?: (line: string) => void; // default console.log
 };
 
-const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024; // an image must be under this, so exactly 2 MB is refused
 const MAX_HOPS = 3;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -76,7 +76,8 @@ function maxAge(cacheControl: string | null): number {
   return m ? Number(m[1]) : Infinity;
 }
 
-// Reads at most MAX_BYTES, counting as it goes; past that it cancels the stream and answers null.
+// Reads a body under MAX_BYTES, counting as it goes; at the limit it cancels the stream and answers null.
+// The cancel is not awaited, so a stream whose cancel never settles cannot outlast the timeout.
 async function readCapped(body: ReadableStream<Uint8Array> | null, timedOut: Promise<never>): Promise<Uint8Array | null> {
   if (!body) return new Uint8Array(0);
   const reader = body.getReader();
@@ -87,14 +88,14 @@ async function readCapped(body: ReadableStream<Uint8Array> | null, timedOut: Pro
       const { done, value } = await Promise.race([reader.read(), timedOut]);
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_BYTES) {
-        await reader.cancel().catch(() => {});
+      if (size >= MAX_BYTES) {
+        void reader.cancel().catch(() => {});
         return null;
       }
       parts.push(value);
     }
   } catch (err) {
-    await reader.cancel().catch(() => {});
+    void reader.cancel().catch(() => {});
     throw err;
   }
   const out = new Uint8Array(size);
@@ -113,7 +114,7 @@ async function classify(source: CoverSource, res: Response, timedOut: Promise<ne
   }
   const type = imageType(res.headers.get("content-type"));
   // Content-Length is only an early reject; the counting read below is what holds the limit.
-  if (res.status !== 200 || type === null || Number(res.headers.get("content-length")) > MAX_BYTES) {
+  if (res.status !== 200 || type === null || Number(res.headers.get("content-length")) >= MAX_BYTES) {
     discard(res);
     return { class: "error" };
   }
@@ -180,7 +181,10 @@ export function createCoverProxy(deps: CoverProxyDeps): { handle(request: Reques
             ? reply(404, MISSING_CACHE)
             : reply(502, NO_STORE);
       // The reply is the stored response; the edge cache keeps it as long as its Cache-Control says.
-      if (outcome.class !== "error") waitUntil(deps.cache.put(key, res.clone()));
+      if (outcome.class !== "error") {
+        // A refused put only means the next request fetches again.
+        waitUntil(deps.cache.put(key, res.clone()).catch(() => log(JSON.stringify({ cover: target.source, cache: "put failed" }))));
+      }
       return forMethod(request, res);
     },
   };
