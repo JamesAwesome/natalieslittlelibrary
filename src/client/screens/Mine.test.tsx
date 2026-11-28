@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { wallKey } from "../wall/memory";
 import { clearCount, remember } from "../readMemory";
 import { Mine } from "./Mine";
 import { ann, item, me, shelfOf, summary } from "./shelfFixtures";
@@ -86,7 +87,7 @@ test("the wall waits for the requests read, so the bar never shifts the covers a
 
 test("coming back restores the chips and scroll once the wall, requests and all, has loaded", async () => {
   setup();
-  sessionStorage.setItem(`wall:${location.pathname}`, JSON.stringify({ filter: { status: "all", collectionId: "k2" }, scrollY: 300 }));
+  sessionStorage.setItem(wallKey(me), JSON.stringify({ filter: { status: "all", collectionId: "k2" }, scrollY: 300 }));
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   let answer: (v: { requests: never[] }) => void = () => {};
   vi.mocked(api.listRequests).mockReturnValue(new Promise((r) => { answer = r; }));
@@ -104,7 +105,7 @@ test("coming back restores the chips and scroll once the wall, requests and all,
 test("a return visit draws the remembered wall with no skeleton", () => {
   remember("read:mine:wall", me.id, { collections: [home, beach], items: [...homeItems, ...beachItems], failed: 0 }, clearCount());
   remember("read:mine:requests", me.id, [], clearCount());
-  sessionStorage.setItem(`wall:${location.pathname}`, JSON.stringify({ filter: { status: "all", collectionId: "k2" }, scrollY: 300 }));
+  sessionStorage.setItem(wallKey(me), JSON.stringify({ filter: { status: "all", collectionId: "k2" }, scrollY: 300 }));
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
   vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));

@@ -93,7 +93,7 @@ function FriendWall({ id, member, returnTo }: Props & { id: string }) {
     return { owner, collections, ...(await loadShelves(collections)) };
   }, member !== null, member && { key: `read:member:${id}`, member: member.id, keep: (w) => w.failed === 0 });
   const ready = state.status === "ok";
-  const [filter, setFilter] = useWallPlace(wallKey(), ready, ready ? state.data.collections.map((c) => c.id) : []);
+  const [filter, setFilter] = useWallPlace(wallKey(member), ready, ready ? state.data.collections.map((c) => c.id) : []);
   // The friend's name once known, kept through a failed read and Try again, so the h1 never flickers back.
   const name = ready ? personLabel(state.data.owner) : null;
   const [known, setKnown] = useState<string | null>(null);

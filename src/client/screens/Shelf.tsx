@@ -32,7 +32,7 @@ function Page({ id, member, returnTo }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [renamed, setRenamed] = useState(0);
   const ready = member !== null && state.status === "ok";
-  const [filter, setFilter] = useWallPlace(wallKey(), ready, []);
+  const [filter, setFilter] = useWallPlace(wallKey(member), ready, []);
   useEffect(() => {
     if (renamed > 0) heading.current?.focus();
   }, [renamed]);

@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
-import { clearCount, remember } from "./readMemory";
+import { clearCount, newEpoch, remember } from "./readMemory";
+import { item, shelfOf, summary } from "./screens/shelfFixtures";
 
 vi.mock("./api");
 
@@ -537,13 +538,102 @@ test("the sign-in link bumps the epoch when followed", async () => {
   // jsdom can't follow the link; stop it trying, which leaves React's handler to run.
   const stay = (e: Event) => e.preventDefault();
   document.addEventListener("click", stay);
+  try {
+    render(<App />);
+    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(localStorage.getItem("read-epoch")).toBeNull();
+    fireEvent.click(link);
+    expect(localStorage.getItem("read-epoch")).toBe("1");
+    // A middle click (open in a new tab) fires only auxclick.
+    fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(localStorage.getItem("read-epoch")).toBe("2");
+  } finally {
+    document.removeEventListener("click", stay);
+  }
+});
+
+test("a failed network check with a remembered member keeps the screen", async () => {
+  vi.mocked(api.getMe).mockRejectedValue(new TypeError("Failed to fetch"));
+  at("/more");
+  rememberNatalie();
   render(<App />);
-  const link = await screen.findByRole("link", { name: "Sign in with Google" });
-  expect(localStorage.getItem("read-epoch")).toBeNull();
-  fireEvent.click(link);
-  expect(localStorage.getItem("read-epoch")).toBe("1");
-  // A middle click (open in a new tab) fires only auxclick.
-  fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
-  expect(localStorage.getItem("read-epoch")).toBe("2");
-  document.removeEventListener("click", stay);
+  await waitFor(() => expect(api.getMe).toHaveBeenCalled());
+  await act(async () => {});
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("another tab's sign-in or sign-out while /api/me is in flight: the landing doesn't remember the member", async () => {
+  at("/more");
+  rememberNatalie();
+  let land: (m: typeof natalie) => void = () => {};
+  vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
+  render(<App />);
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  localStorage.setItem("read-epoch", "1");
+  await act(async () => land(natalie));
+  expect(sessionStorage.getItem("read:me")).toBeNull();
+});
+
+const scrollYOwn = Object.getOwnPropertyDescriptor(window, "scrollY");
+
+test.each([
+  // /api/me answers Ann on a tab that remembered Natalie; a real reload fires pagehide, which saves the wall's place.
+  ["the cross-member reload", true],
+  // Natalie signs out (the wall saved its place as it went) and Ann signs in on the same tab.
+  ["a sign-out then sign-in", false],
+])("after %s, one member's wall place is never restored for another", async (_name, viaReload) => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  try {
+    const home = summary({ id: "k1", name: "Home library", isDefault: true, count: 2 });
+    const wall = { collections: [home], items: [item({ copyId: "a" }), item({ copyId: "b", home: false })], failed: 0 };
+    remember("read:me", natalie.id, natalie, clearCount());
+    remember("read:mine:wall", natalie.id, wall, clearCount());
+    remember("read:mine:requests", natalie.id, [], clearCount());
+    let land: (m: typeof ann) => void = () => {};
+    vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
+    vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));
+    reload.mockImplementation(() => window.dispatchEvent(new Event("pagehide")));
+    const first = render(<App />);
+    // Natalie finds a book, picks a filter and scrolls down.
+    await userEvent.type(screen.getByRole("searchbox", { name: "Find a book" }), "dune");
+    await userEvent.click(screen.getByRole("button", { name: "Lent out" }));
+    Object.defineProperty(window, "scrollY", { value: 400, configurable: true });
+    window.dispatchEvent(new Event("scroll"));
+    if (viaReload) {
+      await act(async () => land(ann));
+      expect(reload).toHaveBeenCalledOnce();
+      first.unmount();
+    } else {
+      first.unmount();
+      newEpoch();
+    }
+    // Her place was saved, with what she typed, so Ann's boot has something it must not restore.
+    const places = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i)!)
+      .filter((k) => k.startsWith("wall:")).map((k) => sessionStorage.getItem(k));
+    expect(places).toEqual([expect.stringContaining('"q":"dune"')]);
+    if (scrollYOwn) Object.defineProperty(window, "scrollY", scrollYOwn);
+    else Reflect.deleteProperty(window, "scrollY");
+
+    // The next page: Ann.
+    scrollTo.mockClear();
+    const annHome = summary({ id: "k9", name: "Ann's books", isDefault: true, count: 2 });
+    vi.mocked(api.getMe).mockResolvedValue(ann);
+    vi.mocked(api.myCollections).mockResolvedValue({ owner: { id: "2", name: "Ann", pictureUrl: null }, collections: [annHome] });
+    vi.mocked(api.getShelf).mockResolvedValue(shelfOf(annHome, [item({ copyId: "x" }), item({ copyId: "y", home: false })]));
+    vi.mocked(api.listRequests).mockResolvedValue({ requests: [] });
+    render(<App />);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "All" })).toBeInTheDocument());
+    await act(async () => {});
+    expect(screen.getByRole("searchbox", { name: "Find a book" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Book x, An Author" })).toBeInTheDocument();
+  } finally {
+    scrollTo.mockRestore();
+    if (scrollYOwn) Object.defineProperty(window, "scrollY", scrollYOwn);
+    else Reflect.deleteProperty(window, "scrollY");
+  }
 });

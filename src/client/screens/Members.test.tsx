@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { clearCount, remember } from "../readMemory";
+import { wallKey } from "../wall/memory";
 import { Members } from "./Members";
 import { ann, item, me, natalie, shelfOf, summary } from "./shelfFixtures";
 
@@ -65,7 +67,7 @@ test("a friend's Collection ▾ lists their collections and has nothing to manag
 
 test("coming back to a friend's wall restores the picked collection and the scroll", async () => {
   annWall();
-  sessionStorage.setItem(`wall:${location.pathname}`, JSON.stringify({ filter: { status: "all", collectionId: "k8" }, scrollY: 200 }));
+  sessionStorage.setItem(wallKey(me), JSON.stringify({ filter: { status: "all", collectionId: "k8" }, scrollY: 200 }));
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   render(<Members id="2" member={me} returnTo="/members/2" />);
   expect(await screen.findByRole("button", { name: "Collection: Kids" })).toBeInTheDocument();
@@ -277,4 +279,33 @@ test("with no one else, it says so", async () => {
   render(<Members member={me} returnTo="/members" />);
   expect(await screen.findByText("No one else is here yet.")).toBeInTheDocument();
   expect(api.memberCollections).not.toHaveBeenCalled();
+});
+
+test("a return visit to the list draws the remembered members at once", () => {
+  remember("read:members", me.id, [natalie, ann], clearCount());
+  vi.mocked(api.listMembers).mockReturnValue(new Promise(() => {}));
+  render(<Members member={me} returnTo="/members" />);
+  expect(screen.getByRole("link", { name: "Ann" })).toHaveAttribute("href", "/members/2");
+});
+
+test("a return visit to a friend's wall draws it remembered, with no skeleton", () => {
+  remember("read:member:2", me.id, {
+    owner: ann, collections: [beach, kids], items: [annItem("x", beach, { home: false }), annItem("y", kids)], failed: 0,
+  }, clearCount());
+  vi.mocked(api.memberCollections).mockReturnValue(new Promise(() => {}));
+  const { container } = render(<Members id="2" member={me} returnTo="/members/2" />);
+  expect(container.querySelector(".wall-skeleton")).toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "Ann" })).toBeInTheDocument();
+  expect(covers()).toEqual(["/copies/x", "/copies/y"]);
+});
+
+test("a friend's partial wall is not remembered", async () => {
+  annWall("k8");
+  render(<Members id="2" member={me} returnTo="/members/2" />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Some books couldn’t load.");
+  expect(sessionStorage.getItem("read:member:2")).toBeNull();
+  // The whole wall is remembered once it loads whole.
+  annWall();
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(sessionStorage.getItem("read:member:2")).not.toBeNull());
 });

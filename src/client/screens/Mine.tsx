@@ -29,7 +29,7 @@ export function Mine({ member, returnTo }: { member: Member | null; returnTo: st
   // The covers wait for both reads. The requests bar sits above them, so arriving later it would push down a
   // wall whose scroll place had just been restored; nothing above the grid may change height after `ready`.
   const ready = state.status === "ok" && requests.state.status !== "loading";
-  const [filter, setFilter] = useWallPlace(wallKey(), ready, state.status === "ok" ? state.data.collections.map((c) => c.id) : []);
+  const [filter, setFilter] = useWallPlace(wallKey(member), ready, state.status === "ok" ? state.data.collections.map((c) => c.id) : []);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, guard, live } = useGuard();

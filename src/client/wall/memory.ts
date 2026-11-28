@@ -19,8 +19,11 @@ export function anchorTop(): number | null {
 
 const STATUSES = ["all", "home", "out", "unlabelled"];
 
-/** What the screens pass as the key: one place per path. */
-export const wallKey = (): string => `wall:${location.pathname}`;
+/**
+ * What the screens pass as the key: one place per member and path. A place outlives sign-out (and a write's clear,
+ * so going back to the wall stays where it was), but it is never restored for anyone else on the same tab.
+ */
+export const wallKey = (member: { id: string } | null): string => `wall:${member?.id ?? "-"}:${location.pathname}`;
 
 function parse(raw: string | null): WallPlace | null {
   if (raw === null) return null;

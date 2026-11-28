@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { wallKey } from "../wall/memory";
 import { clearCount, remember } from "../readMemory";
 import { ShellContext } from "../shell";
 import { Shelf } from "./Shelf";
@@ -301,7 +302,7 @@ test("the collection's name, once known, stays the h1 through a failed read and 
 });
 
 test("coming back to a collection restores the scroll once it has loaded", async () => {
-  sessionStorage.setItem(`wall:${location.pathname}`, JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 400 }));
+  sessionStorage.setItem(wallKey(me), JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 400 }));
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   let answer: (v: ReturnType<typeof shelfOf>) => void = () => {};
   vi.mocked(api.getShelf).mockReturnValue(new Promise((r) => { answer = r; }));
