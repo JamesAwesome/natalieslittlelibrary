@@ -250,6 +250,20 @@ test("a write clears remembered reads when it starts and when it settles, even w
   });
   await expect(createCollection("Cookbooks")).rejects.toThrow("offline");
   expect(recall("read:x", "m")).toBeUndefined();
+
+  // Every method that isn't GET is a write: PATCH and DELETE clear at both ends too.
+  for (const write of [() => renameCollection("k1", "New"), () => deleteCollection("k1")]) {
+    seedRead();
+    let during: unknown = "unset";
+    stubFetch(async () => {
+      during = recall("read:x", "m");
+      seedRead();
+      return json({});
+    });
+    await write();
+    expect(during).toBeUndefined();
+    expect(recall("read:x", "m")).toBeUndefined();
+  }
 });
 
 test("a GET does not clear; a GET 401 does", async () => {

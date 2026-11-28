@@ -1,12 +1,15 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { ApiError } from "../api";
+import { ApiError, createCollection } from "../api";
 import { clearCount, forgetAll, recall, remember } from "../readMemory";
 import { useLoaded, type Memory } from "./useLoaded";
 
 type Wall = { failed: number; books: string[] };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 /** A promise the test settles by hand. */
 function deferred<T>() {
@@ -31,11 +34,11 @@ function loads<T>() {
 }
 
 /** Renders the hook's state and logs the status of every render. */
-function probe<T>(load: () => Promise<T>, memory?: Memory<T> | null) {
+function probe<T>(load: () => Promise<T>, memory?: Memory<T> | null, enabled = true) {
   const renders: string[] = [];
   let hook!: ReturnType<typeof useLoaded<T>>;
   function Probe() {
-    hook = useLoaded(load, true, memory);
+    hook = useLoaded(load, enabled, memory);
     renders.push(hook.state.status);
     return (
       <p data-testid="out">
@@ -214,8 +217,56 @@ test("a retry from remembered data, then a failure, is failed", async () => {
   const { load, pending } = loads<Wall>();
   const p = probe(load, mem);
   act(() => p.hook().retry());
+  expect(p.out()).toBe("loading ");
   await act(async () => pending[1].reject(new TypeError("offline")));
   expect(p.out()).toBe("failed ");
+});
+
+test("after a write, a failed refresh of remembered data is failed, not the pre-write data", async () => {
+  seed(wall(["before"]));
+  const { load, pending } = loads<Wall>();
+  const p = probe(load, mem);
+  expect(p.out()).toBe('ok {"failed":0,"books":["before"]}');
+  // The first refresh is still in flight when the write lands.
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => new Response(JSON.stringify({}), { status: 200 })));
+  await createCollection("Cookbooks");
+  await act(async () => {
+    void p.hook().reload();
+  });
+  await act(async () => pending[1].reject(new TypeError("offline")));
+  expect(p.out()).toBe("failed ");
+});
+
+test("after a clear, a failed refresh of remembered data is failed", async () => {
+  seed(wall(["a"]));
+  const { load, pending } = loads<Wall>();
+  const p = probe(load, mem);
+  forgetAll();
+  await act(async () => pending[0].reject(new ApiError(503, null)));
+  expect(p.out()).toBe("failed ");
+});
+
+test("after another tab's new epoch, a failed refresh of remembered data is failed", async () => {
+  seed(wall(["a"]));
+  const { load, pending } = loads<Wall>();
+  const p = probe(load, mem);
+  localStorage.setItem("read-epoch", "1");
+  await act(async () => pending[0].reject(new TypeError("offline")));
+  expect(p.out()).toBe("failed ");
+});
+
+test("not enabled, a remembered entry is neither read nor drawn", async () => {
+  seed(wall(["a"]));
+  const spies = [sessionStorage, localStorage].map((s) => vi.spyOn(s, "getItem"));
+  const { load } = loads<Wall>();
+  const p = probe(load, mem, false);
+  expect(p.renders[0]).toBe("loading");
+  expect(p.out()).toBe("loading ");
+  expect(load).not.toHaveBeenCalled();
+  expect(spies.reduce((n, s) => n + s.mock.calls.length, 0)).toBe(0);
+  // Positive control: the same spies see a recall.
+  recall(key, "m");
+  expect(spies.reduce((n, s) => n + s.mock.calls.length, 0)).toBeGreaterThan(0);
 });
 
 test("an entry for another member is not used", async () => {

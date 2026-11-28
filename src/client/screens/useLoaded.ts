@@ -15,16 +15,20 @@ export type Memory<T> = { key: string; member: string; keep?: (data: T) => boole
 // One read for a screen. A 401 at any time (first load or a refetch) is `lost`, a 404 is `gone`, and
 // either drops the data so no stale controls outlive the answer. A later read always wins over an earlier one.
 // With `memory`, the first render draws the last remembered read and the refresh runs behind it: a landing with
-// the same JSON doesn't re-render, and any other failure keeps remembered data on screen until something lands.
+// the same JSON doesn't re-render, and any other failure keeps remembered data on screen until something lands or
+// anything clears (a write, a 401, another tab's sign-in or sign-out), since then it may show a state that is gone.
 export function useLoaded<T>(load: () => Promise<T>, enabled: boolean, memory?: Memory<T> | null) {
-  // The JSON text of the data showing, and whether it came from memory with no landing since. Used only with memory.
+  // The JSON text of the data showing, whether it came from memory with no landing since, and the clear count when it
+  // was drawn. Used only with memory.
   const shown = useRef<string | undefined>(undefined);
   const fromMemory = useRef(false);
+  const drawnAt = useRef(0);
   const [state, setLoaded] = useState<Loaded<T>>(() => {
     const data = enabled && memory ? recall<T>(memory.key, memory.member) : undefined;
     if (data === undefined) return { status: "loading" };
     shown.current = JSON.stringify(data);
     fromMemory.current = true;
+    drawnAt.current = clearCount();
     return { status: "ok", data };
   });
   const live = useRef(true);
@@ -63,7 +67,7 @@ export function useLoaded<T>(load: () => Promise<T>, enabled: boolean, memory?: 
       } else if (e instanceof ApiError && e.status === 404) {
         if (mem) forget(mem.key);
         setState({ status: "gone" });
-      } else if (!(mem && fromMemory.current)) setState({ status: "failed" });
+      } else if (!(mem && fromMemory.current && clearCount() === drawnAt.current)) setState({ status: "failed" });
     }
   }, [setState]);
 
