@@ -1,8 +1,5 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { clearCount, forget, forgetAll, newEpoch, recall, remember } from "./readMemory";
-
-// Tests reset localStorage; bring the module's seen epoch back in step.
-beforeEach(() => void clearCount());
 
 const envelope = (over: Record<string, unknown> = {}) =>
   JSON.stringify({ build: "test", epoch: 0, member: "m", data: 1, ...over });
@@ -170,4 +167,12 @@ test("localStorage that throws: remember stores nothing", () => {
     vi.stubGlobal("localStorage", real);
   }
   expect(sessionStorage.getItem("read:x")).toBeNull();
+});
+
+test("recall of an absent key still notices another tab's new epoch", () => {
+  remember("read:a", "m", 1, clearCount());
+  remember("read:b", "m", 2, clearCount());
+  localStorage.setItem("read-epoch", "1");
+  expect(recall("read:zzz")).toBeUndefined();
+  expect(sessionStorage.getItem("read:b")).toBeNull();
 });
