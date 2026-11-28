@@ -98,7 +98,7 @@ CI pins the pnpm version (`11.17.0`) in the workflow; keep it in step with `pack
 4. Natalie's `storygraph_export.csv` must never be committed. It is gitignored.
 5. `pnpm wrangler types --check` only notices that `wrangler.jsonc` changed without regenerating; it does not notice hand edits to `worker-configuration.d.ts`. Never edit that file by hand; run `pnpm types`.
 6. Session cookies are `__Host-lib_session` and `__Host-lib_login` on https, and plain `lib_session` and `lib_login` on http (local development).
-7. Book titles and covers come from Open Library, then from Google Books when `GOOGLE_BOOKS_API_KEY` is set. Neither knows every book, so typing a title is normal. Covers may come from either. Pairing works even when both are down.
+7. Book titles and covers come from Open Library, then from Google Books when `GOOGLE_BOOKS_API_KEY` is set. Neither knows every book, so typing a title is normal. Covers may come from either. They go through the Worker's `/covers/*` route and Cloudflare's edge cache, one Worker request per cover per browser (daily for Google), so a reader's browser contacts Open Library or Google only on the direct fallback when that route fails. If Open Library objects, make `coverSrc` in `src/client/covers.ts` pass its URLs through, and those covers go back to direct links. Pairing works even when both are down.
 8. Labels are printed from a computer at 100% scale (turn off "fit to page"), with the alignment test first. Printers shift, and the test shows by how much.
 9. An iPhone home-screen web app may be treated as an in-app browser by Google sign-in. If sign-in is refused there, open the site in Safari instead.
 10. 1-inch round labels (Avery 6450) carry no printed code text, so they can only be scanned, not typed.
