@@ -5,6 +5,7 @@ import {
   importRows, labelCopy, listMembers, listSheets, logout, lookupBook, makeDefault, memberCollections, mintLabels, moveCopy, myCollections,
   renameCollection, returnCopy, sheetLabels,
 } from "./api";
+import { clearCount, recall, remember } from "./readMemory";
 
 const member = { id: "1", name: "Natalie", email: "n@example.com", pictureUrl: null, isAdmin: true };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -217,4 +218,82 @@ test("listPeople and listRequests GET", async () => {
   const g = stubFetch(async () => json({ requests: [] }));
   expect(await listRequests()).toEqual({ requests: [] });
   expect(sent(g)).toEqual({ url: "/api/requests", method: "GET", body: undefined });
+});
+
+const seedRead = () => remember("read:x", "m", { a: 1 }, clearCount());
+
+test("a write clears remembered reads when it starts and when it settles, even when it fails", async () => {
+  seedRead();
+  let atStart: unknown = "unset";
+  stubFetch(async () => {
+    atStart = recall("read:x", "m");
+    seedRead();
+    expect(recall("read:x", "m")).toEqual({ a: 1 });
+    return json({ rejected: "not-allowed" }, 403);
+  });
+  await expect(createCollection("Cookbooks")).rejects.toBeInstanceOf(ApiError);
+  expect(atStart).toBeUndefined();
+  expect(recall("read:x", "m")).toBeUndefined();
+
+  // A write that succeeds clears when it settles too.
+  stubFetch(async () => {
+    seedRead();
+    return json({});
+  });
+  await createCollection("Cookbooks");
+  expect(recall("read:x", "m")).toBeUndefined();
+
+  // And one whose fetch itself rejects.
+  stubFetch(async () => {
+    seedRead();
+    throw new TypeError("offline");
+  });
+  await expect(createCollection("Cookbooks")).rejects.toThrow("offline");
+  expect(recall("read:x", "m")).toBeUndefined();
+
+  // Every method that isn't GET is a write: PATCH and DELETE clear at both ends too.
+  for (const write of [() => renameCollection("k1", "New"), () => deleteCollection("k1")]) {
+    seedRead();
+    let during: unknown = "unset";
+    stubFetch(async () => {
+      during = recall("read:x", "m");
+      seedRead();
+      return json({});
+    });
+    await write();
+    expect(during).toBeUndefined();
+    expect(recall("read:x", "m")).toBeUndefined();
+  }
+});
+
+test("a GET does not clear; a GET 401 does", async () => {
+  seedRead();
+  const since = clearCount();
+  stubFetch(async () => json({ people: [] }));
+  await listPeople();
+  expect(recall("read:x", "m")).toEqual({ a: 1 });
+  expect(clearCount()).toBe(since);
+
+  stubFetch(async () => json({}, 404));
+  await expect(listPeople()).rejects.toMatchObject({ status: 404 });
+  expect(recall("read:x", "m")).toEqual({ a: 1 });
+
+  stubFetch(async () => json({}, 401));
+  await expect(listPeople()).rejects.toMatchObject({ status: 401 });
+  expect(recall("read:x", "m")).toBeUndefined();
+  expect(clearCount()).toBeGreaterThan(since);
+});
+
+test("logout bumps the epoch before its request", async () => {
+  seedRead();
+  let epoch: string | null = null;
+  let entry: string | null = "unset";
+  stubFetch(async () => {
+    epoch = localStorage.getItem("read-epoch");
+    entry = sessionStorage.getItem("read:x");
+    return new Response(null, { status: 204 });
+  });
+  await logout();
+  expect(epoch).toBe("1");
+  expect(entry).toBeNull();
 });

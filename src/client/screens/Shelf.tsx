@@ -20,7 +20,8 @@ export function Shelf(props: Props) {
 }
 
 function Page({ id, member, returnTo }: Props) {
-  const { state, reload, lose, retry } = useLoaded<ShelfData>(() => getShelf(id), member !== null);
+  const { state, reload, lose, retry } = useLoaded<ShelfData>(() => getShelf(id), member !== null,
+    member && { key: `read:shelf:${id}`, member: member.id });
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -31,7 +32,7 @@ function Page({ id, member, returnTo }: Props) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [renamed, setRenamed] = useState(0);
   const ready = member !== null && state.status === "ok";
-  const [filter, setFilter] = useWallPlace(wallKey(), ready, []);
+  const [filter, setFilter] = useWallPlace(wallKey(member), ready, []);
   useEffect(() => {
     if (renamed > 0) heading.current?.focus();
   }, [renamed]);

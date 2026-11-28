@@ -112,6 +112,46 @@ cut or merge the entries whose shape has not recurred.
   the page. Scroll deep into the wall, run each focus path, and diff `scrollY`
   against main. The find box's taller row made opening Collection jump 280px.
 
+## Caching and shift (2026-11-28)
+
+- **"The canonical form makes the cache key unique per resource."** Believed
+  because the shape check refused every non-canonical spelling. Leading zeros
+  passed it, and Open Library served one cover under many ids, so one cover
+  could fill many cache entries. Settled by asking upstream whether two
+  shape-allowed strings are one resource (its ETag or `Location`). A shape
+  check proves the text is canonical, not that each resource has one key.
+- **"The timeout bounds a real upstream."** The proxy also raced its own
+  timer against every fetch and body read, as a backstop. Delete the backstop
+  and test the primary mechanism (the fetch's `signal`) against the real
+  runtime, or only the backstop is tested.
+- **"The route is registered before middleware X."** A green suite proved
+  nothing: no test failed with the route moved below `servicesFor`. Move it and
+  see. For a route that fetches out, give the scratch config a miniflare
+  `outboundService` that refuses and logs, so a probe can't reach a real host.
+- **"The image fallback chain advances on each failure class."** jsdom never
+  decodes images. Settled in real Chrome with CDP `Fetch.fulfillRequest`,
+  faking one hop at a time (empty 404, empty 502, 200 1x1 GIF), then reading
+  the final `src` and state and counting requests.
+- **"A clear since the read began stops the store."** The guard counted this
+  tab's clears only. A read in flight across another tab's sign-out was stored
+  under the new epoch. Settled by changing the shared epoch "from another tab"
+  between `clearCount()` and `remember()`. A generation guard must cover every
+  source of clears.
+- **"Remembered data kept on a failure is safe while nothing has landed since
+  the draw."** The person's own write, then a failed refresh, kept the
+  pre-write data on screen with live controls. Cross the flag with every event
+  that voids it (clears, 401s, epoch changes), with the write going through the
+  real `api.ts` between the draw and the failed refresh.
+- **"Clearing on sign-out covers what one person leaves for the next."** The
+  clear covered `read:` keys; the `wall:` places (find text, filter, scroll)
+  carried to the next member. List every storage key the client writes, sign
+  out, and boot as another member.
+- **"Where `overflow-anchor` is supported, the browser keeps the covers
+  still."** Inserting rows agreed. Crossing the 24-book rail threshold changed
+  the `.wall` padding, which suppressed Chrome's anchoring, and the covers moved
+  about 629px. An anchoring probe must cross every layout threshold the refresh
+  can cross, not just add rows.
+
 ## Standing facts about this codebase's tools
 
 - D1 state is shared between tests in one file and isolated between files.
@@ -131,6 +171,9 @@ cut or merge the entries whose shape has not recurred.
 - Two concurrent D1 batches that each checked state beforehand both succeed
   unless every statement is conditional on that state.
 - workerd refuses fetch `redirect: "error"`; use `"manual"` and check status.
+  With `"manual"` the 3xx comes back as is, `Location` included, to follow by hand.
 - Node 26's built-in `localStorage` is unusable in jsdom tests; stub it.
+- `vite preview` adds `Vary: Origin` through its CORS middleware. A header
+  check through the preview sees it; the Worker never sent it.
 - Chrome drops CSS backgrounds when printing unless background graphics are on
   or `print-color-adjust: exact`; draw print marks with borders.

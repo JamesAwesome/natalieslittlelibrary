@@ -2,6 +2,8 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { wallKey } from "../wall/memory";
+import { clearCount, remember } from "../readMemory";
 import { ShellContext } from "../shell";
 import { Shelf } from "./Shelf";
 import { ann, item, me, shelfOf, summary } from "./shelfFixtures";
@@ -151,6 +153,17 @@ test("a 404 on load (removed member, deleted collection) is not-found, not an er
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
+test("a 404 on a remembered shelf is gone and forgets it", async () => {
+  remember("read:shelf:k2", me.id, shelfOf(beach, []), clearCount());
+  let refuse: (e: unknown) => void = () => {};
+  vi.mocked(api.getShelf).mockReturnValue(new Promise((_, r) => { refuse = r; }));
+  show();
+  expect(screen.getByRole("heading", { level: 1, name: "Beach house" })).toBeInTheDocument();
+  await act(async () => refuse(new api.ApiError(404, null)));
+  expect(screen.getByText("That collection isn't here.")).toBeInTheDocument();
+  expect(sessionStorage.getItem("read:shelf:k2")).toBeNull();
+});
+
 test("a 401 on load shows sign-in back to the shelf", async () => {
   vi.mocked(api.getShelf).mockRejectedValue(new api.ApiError(401, null));
   show();
@@ -289,7 +302,7 @@ test("the collection's name, once known, stays the h1 through a failed read and 
 });
 
 test("coming back to a collection restores the scroll once it has loaded", async () => {
-  sessionStorage.setItem(`wall:${location.pathname}`, JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 400 }));
+  sessionStorage.setItem(wallKey(me), JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 400 }));
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   let answer: (v: ReturnType<typeof shelfOf>) => void = () => {};
   vi.mocked(api.getShelf).mockReturnValue(new Promise((r) => { answer = r; }));

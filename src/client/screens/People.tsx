@@ -16,7 +16,8 @@ type Step =
   | { kind: "confirm"; id: string; to: Person };
 
 export function People({ member, returnTo }: { member: Member | null; returnTo: string }) {
-  const { state, reload, lose, retry } = useLoaded(async () => (await listPeople()).people, member !== null);
+  const { state, reload, lose, retry } = useLoaded(async () => (await listPeople()).people, member !== null,
+    member && { key: "read:people", member: member.id });
   const [step, setStep] = useState<Step | null>(null);
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, guard, live } = useGuard();

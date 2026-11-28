@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect, useState } from "react";
 import { embeddedBrowser } from "../embedded";
+import { newEpoch } from "../readMemory";
 import { ShellContext } from "../shell";
 
 // No query or hash: the address is for sharing, not for carrying this visit's state.
@@ -45,5 +46,10 @@ export function SignIn({ returnTo }: { returnTo: string }) {
       </>
     );
   }
-  return <a className="button" href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`}>Sign in with Google</a>;
+  // Starting a sign-in starts a new epoch, so no tab draws this visitor's (or anyone's) remembered reads after it.
+  // A middle click opens the link in a new tab and fires only auxclick.
+  return (
+    <a className="button" href={`/auth/login?returnTo=${encodeURIComponent(returnTo)}`}
+      onClick={() => newEpoch()} onAuxClick={() => newEpoch()}>Sign in with Google</a>
+  );
 }

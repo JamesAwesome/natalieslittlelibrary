@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { Member, RefusalReason } from "../shared/types";
 import { getMe, logout } from "./api";
+import { clearCount, newEpoch, recall, remember } from "./readMemory";
 import { matchRoute } from "./route";
 import { APP_NAME, ShellContext, tabFor, type Tab } from "./shell";
 import { TabBar } from "./TabBar";
@@ -43,7 +44,9 @@ function readLocation() {
 export function App() {
   // Read once: the refusal is shown, then dropped from the address bar so a reload does not repeat it.
   const [{ refused, hadRefused, returnTo, cleanUrl, route }] = useState(readLocation);
-  const [member, setMember] = useState<Member | null | undefined>(undefined);
+  // The member last seen in this tab, if its epoch is current: the screen draws at once and /api/me checks behind it.
+  const [remembered] = useState(() => recall<Member>("read:me"));
+  const [member, setMember] = useState<Member | null | undefined>(remembered);
   const [trouble, setTrouble] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [tab, setTab] = useState<Tab | null>(() => tabFor(route));
@@ -52,6 +55,9 @@ export function App() {
   const shell = useMemo(() => ({ setTab, setSignedOut }), []);
   const showBar = member !== undefined && member !== null && !signedOut;
 
+  // Made during render, not only in the effect: a remembered wall restores its place in its own layout effect, which
+  // runs before any effect of App's, and without the room a scroll near the wall's end is clamped short.
+  if (showBar) document.getElementById("root")?.classList.add("has-tab-bar");
   useEffect(() => {
     if (!showBar) return;
     const root = document.getElementById("root");
@@ -69,10 +75,23 @@ export function App() {
       }
     }
     let live = true;
+    const since = clearCount();
     getMe().then(
-      (m) => live && setMember(m),
-      (e: unknown) => {
+      (m) => {
         if (!live) return;
+        if (remembered !== undefined && m?.id !== remembered.id) {
+          // Signed out, or someone else: start afresh, so nothing of the remembered member reaches another render.
+          newEpoch();
+          location.reload();
+          return;
+        }
+        if (m === null) return setMember(null);
+        remember("read:me", m.id, m, since);
+        setMember((shown) => (JSON.stringify(shown) === JSON.stringify(m) ? shown : m));
+      },
+      (e: unknown) => {
+        // A remembered member stays on screen through a failed check, as the screens keep their data.
+        if (!live || remembered !== undefined) return;
         if ((e as { status?: unknown } | null)?.status === 503) setTrouble(true);
         else setMember(null);
       },
@@ -80,7 +99,7 @@ export function App() {
     return () => {
       live = false;
     };
-  }, [hadRefused, cleanUrl, route.name]);
+  }, [hadRefused, cleanUrl, route.name, remembered]);
 
   useEffect(() => {
     // A page restored from the back-forward cache keeps old state; start it afresh.
@@ -103,6 +122,7 @@ export function App() {
 
   if (member === undefined) return <h1>{APP_NAME}</h1>;
 
+  // `route` never changes within App, so the keys below are inert: insurance in case navigation stops being a full page load.
   const screen =
     route.name === "more" ? (
       <More
@@ -135,7 +155,7 @@ export function App() {
     ) : route.name === "home" || route.name === "mine" ? (
       <Mine member={member} returnTo={returnTo} />
     ) : route.name === "shelf" ? (
-      <Shelf id={route.id} member={member} returnTo={returnTo} />
+      <Shelf key={route.id} id={route.id} member={member} returnTo={returnTo} />
     ) : route.name === "holding" ? (
       <Holding member={member} returnTo={returnTo} />
     ) : route.name === "import" ? (
@@ -145,7 +165,7 @@ export function App() {
     ) : route.name === "people" ? (
       <People member={member} returnTo={returnTo} />
     ) : route.name === "member" ? (
-      <Members id={route.id} member={member} returnTo={returnTo} />
+      <Members key={route.id} id={route.id} member={member} returnTo={returnTo} />
     ) : (
       <NotFound />
     );

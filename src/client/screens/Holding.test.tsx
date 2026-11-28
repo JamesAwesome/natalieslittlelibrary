@@ -1,6 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { clearCount, remember } from "../readMemory";
+import { wallKey } from "../wall/memory";
 import { Holding } from "./Holding";
 import { ann, item, me } from "./shelfFixtures";
 
@@ -31,7 +33,7 @@ test("a wall of what I hold, each cover saying whose it is", async () => {
 });
 
 test("coming back restores the scroll only once the covers are there", async () => {
-  sessionStorage.setItem(`wall:${location.pathname}`, JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 500 }));
+  sessionStorage.setItem(wallKey(me), JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 500 }));
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   let answer: (v: { items: ReturnType<typeof item>[] }) => void = () => {};
   vi.mocked(api.getHolding).mockReturnValue(new Promise((r) => { answer = r; }));
@@ -100,4 +102,12 @@ test("a lost session turns the h1 into the app name", async () => {
   render(<Holding member={me} returnTo="/holding" />);
   expect(await screen.findByRole("heading", { level: 1, name: "Natalie's Little Library" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "Holding" })).not.toBeInTheDocument();
+});
+
+test("a return visit draws the remembered wall with no skeleton", () => {
+  remember("read:holding", me.id, [item({ copyId: "c1", owner: ann })], clearCount());
+  vi.mocked(api.getHolding).mockReturnValue(new Promise(() => {}));
+  const { container } = render(<Holding member={me} returnTo="/holding" />);
+  expect(container.querySelector(".wall-skeleton")).toBeNull();
+  expect(screen.getByRole("link", { name: "Book c1, An Author" })).toBeInTheDocument();
 });

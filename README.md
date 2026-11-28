@@ -68,6 +68,8 @@ CI runs the checks, then the `deploy` job refuses a lightweight tag or a tag who
 
 Tags are the release record: never move or reuse one. A bad release is fixed by a new tag. CI refuses any tag that is not the highest version, so re-running an old release's workflow does not redeploy it; to roll back, tag the older commit with a new, higher version.
 
+Hashed files under `/assets/` are cached for a year (`public/_headers`), so a release that reverts code must change the reverted chunks so their hashes differ. Otherwise a browser that kept the single-page-app fallback page under an old file name could serve it in place of the restored file. The design is in `docs/superpowers/specs/2026-11-28-caching-and-shift-design.md`, under "Asset headers".
+
 These checks live in the workflow file of the tagged commit, so they stop mistakes, not a person with write access who edits the workflow; GitHub-enforced limits (protected branches, deployment rules, environment secrets) need a public repository or a paid plan.
 
 This repository is public, and these repository settings keep it safe. They are not in the code, so recreate them if the repository is ever moved or rebuilt:
@@ -96,7 +98,7 @@ CI pins the pnpm version (`11.17.0`) in the workflow; keep it in step with `pack
 4. Natalie's `storygraph_export.csv` must never be committed. It is gitignored.
 5. `pnpm wrangler types --check` only notices that `wrangler.jsonc` changed without regenerating; it does not notice hand edits to `worker-configuration.d.ts`. Never edit that file by hand; run `pnpm types`.
 6. Session cookies are `__Host-lib_session` and `__Host-lib_login` on https, and plain `lib_session` and `lib_login` on http (local development).
-7. Book titles and covers come from Open Library, then from Google Books when `GOOGLE_BOOKS_API_KEY` is set. Neither knows every book, so typing a title is normal. Covers may come from either. Pairing works even when both are down.
+7. Book titles and covers come from Open Library, then from Google Books when `GOOGLE_BOOKS_API_KEY` is set. Neither knows every book, so typing a title is normal. Covers may come from either. They go through the Worker's `/covers/*` route and Cloudflare's edge cache, one Worker request per cover per browser (daily for Google), so a reader's browser contacts Open Library or Google only on the direct fallback when that route fails. If Open Library objects, make `coverSrc` in `src/client/covers.ts` pass its URLs through, and those covers go back to direct links. Pairing works even when both are down.
 8. Labels are printed from a computer at 100% scale (turn off "fit to page"), with the alignment test first. Printers shift, and the test shows by how much.
 9. An iPhone home-screen web app may be treated as an in-app browser by Google sign-in. If sign-in is refused there, open the site in Safari instead.
 10. 1-inch round labels (Avery 6450) carry no printed code text, so they can only be scanned, not typed.

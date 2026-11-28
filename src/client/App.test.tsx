@@ -1,8 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 import * as api from "./api";
+import { clearCount, newEpoch, remember } from "./readMemory";
+import { item, shelfOf, summary } from "./screens/shelfFixtures";
 
 vi.mock("./api");
 
@@ -17,8 +19,7 @@ beforeEach(() => {
   reload.mockReset();
   assign.mockReset();
   vi.stubGlobal("location", { pathname: "/", search: "", hash: "", reload, assign });
-  // This runtime's own localStorage is not usable and warns when touched (the labels page reads it).
-  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+  // localStorage is the test setup's in-memory one (the labels page and the read memory's epoch use it).
   // Walls save their place per path as they unmount; each test starts with none.
   sessionStorage.clear();
 });
@@ -457,4 +458,213 @@ test("the sign-out notice clears when the member tries again", async () => {
   await screen.findByRole("alert");
   await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+});
+
+// The boot read remembers the member, so a return visit draws at once and /api/me checks behind it.
+const ann = { id: "2", name: "Ann", email: "a@example.com", pictureUrl: null, isAdmin: false };
+const readKeys = () => Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i)).filter((k) => k?.startsWith("read:"));
+const hi = (name: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === `Hi, ${name}`;
+
+function rememberNatalie() {
+  remember("read:me", natalie.id, natalie, clearCount());
+  remember("read:mine:requests", natalie.id, [], clearCount());
+}
+
+test("a remembered member draws the screen before /api/me answers", () => {
+  rememberNatalie();
+  vi.mocked(api.getMe).mockReturnValue(new Promise(() => {}));
+  vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
+  vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));
+  render(<App />);
+  expect(screen.getByRole("heading", { level: 1, name: "My books" })).toBeInTheDocument();
+  expect(main()).toBeInTheDocument();
+});
+
+test.each([
+  ["another member", ann],
+  ["signed out", null],
+])("/api/me answering %s after a remembered member clears, bumps the epoch and reloads", async (_name, answer) => {
+  at("/more");
+  rememberNatalie();
+  let seen: { epoch: string | null; keys: unknown[] } | undefined;
+  reload.mockImplementation(() => { seen = { epoch: localStorage.getItem("read-epoch"), keys: readKeys() }; });
+  let land: (m: typeof answer) => void = () => {};
+  vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
+  render(<App />);
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  await act(async () => land(answer));
+  expect(reload).toHaveBeenCalledOnce();
+  expect(seen).toEqual({ epoch: "1", keys: [] });
+  // The reload is the only way on: no other member's screen, and no sign-in, is drawn before it.
+  expect(screen.queryByText(hi("Ann"))).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
+});
+
+test("signed out with nothing remembered neither reloads nor bumps the epoch", async () => {
+  render(<App />);
+  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+  expect(localStorage.getItem("read-epoch")).toBeNull();
+});
+
+test("the same member answering is remembered, and the screen stays", async () => {
+  at("/more");
+  rememberNatalie();
+  vi.mocked(api.getMe).mockResolvedValue({ ...natalie, name: "Nat" });
+  render(<App />);
+  expect(await screen.findByText(hi("Nat"))).toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+  expect(JSON.parse(sessionStorage.getItem("read:me")!).data.name).toBe("Nat");
+});
+
+test("a 503 with a remembered member keeps the screen; with nothing remembered it is the trouble page", async () => {
+  const { ApiError } = await vi.importActual<typeof import("./api")>("./api");
+  vi.mocked(api.getMe).mockRejectedValue(new ApiError(503, "unavailable"));
+  at("/more");
+  rememberNatalie();
+  const { unmount } = render(<App />);
+  await waitFor(() => expect(api.getMe).toHaveBeenCalled());
+  await act(async () => {});
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+  unmount();
+  sessionStorage.clear();
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("The library is having trouble right now.");
+});
+
+test("the sign-in link bumps the epoch when followed", async () => {
+  // jsdom can't follow the link; stop it trying, which leaves React's handler to run.
+  const stay = (e: Event) => e.preventDefault();
+  document.addEventListener("click", stay);
+  try {
+    render(<App />);
+    const link = await screen.findByRole("link", { name: "Sign in with Google" });
+    expect(localStorage.getItem("read-epoch")).toBeNull();
+    fireEvent.click(link);
+    expect(localStorage.getItem("read-epoch")).toBe("1");
+    // A middle click (open in a new tab) fires only auxclick.
+    fireEvent(link, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(localStorage.getItem("read-epoch")).toBe("2");
+  } finally {
+    document.removeEventListener("click", stay);
+  }
+});
+
+test("a failed network check with a remembered member keeps the screen", async () => {
+  vi.mocked(api.getMe).mockRejectedValue(new TypeError("Failed to fetch"));
+  at("/more");
+  rememberNatalie();
+  render(<App />);
+  await waitFor(() => expect(api.getMe).toHaveBeenCalled());
+  await act(async () => {});
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
+  expect(reload).not.toHaveBeenCalled();
+});
+
+test("another tab's sign-in or sign-out while /api/me is in flight: the landing doesn't remember the member", async () => {
+  at("/more");
+  rememberNatalie();
+  let land: (m: typeof natalie) => void = () => {};
+  vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
+  render(<App />);
+  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  localStorage.setItem("read-epoch", "1");
+  await act(async () => land(natalie));
+  expect(sessionStorage.getItem("read:me")).toBeNull();
+});
+
+const scrollYOwn = Object.getOwnPropertyDescriptor(window, "scrollY");
+
+test.each([
+  // /api/me answers Ann on a tab that remembered Natalie; a real reload fires pagehide, which saves the wall's place.
+  ["the cross-member reload", true],
+  // Natalie signs out (the wall saved its place as it went) and Ann signs in on the same tab.
+  ["a sign-out then sign-in", false],
+])("after %s, one member's wall place is never restored for another", async (_name, viaReload) => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  try {
+    const home = summary({ id: "k1", name: "Home library", isDefault: true, count: 2 });
+    const wall = { collections: [home], items: [item({ copyId: "a" }), item({ copyId: "b", home: false })], failed: 0 };
+    remember("read:me", natalie.id, natalie, clearCount());
+    remember("read:mine:wall", natalie.id, wall, clearCount());
+    remember("read:mine:requests", natalie.id, [], clearCount());
+    let land: (m: typeof ann) => void = () => {};
+    vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
+    vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));
+    reload.mockImplementation(() => window.dispatchEvent(new Event("pagehide")));
+    const first = render(<App />);
+    // Natalie finds a book, picks a filter and scrolls down.
+    await userEvent.type(screen.getByRole("searchbox", { name: "Find a book" }), "dune");
+    await userEvent.click(screen.getByRole("button", { name: "Lent out" }));
+    Object.defineProperty(window, "scrollY", { value: 400, configurable: true });
+    window.dispatchEvent(new Event("scroll"));
+    if (viaReload) {
+      await act(async () => land(ann));
+      expect(reload).toHaveBeenCalledOnce();
+      first.unmount();
+    } else {
+      first.unmount();
+      newEpoch();
+    }
+    // Her place was saved, with what she typed, so Ann's boot has something it must not restore.
+    const places = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i)!)
+      .filter((k) => k.startsWith("wall:")).map((k) => sessionStorage.getItem(k));
+    expect(places).toEqual([expect.stringContaining('"q":"dune"')]);
+    if (scrollYOwn) Object.defineProperty(window, "scrollY", scrollYOwn);
+    else Reflect.deleteProperty(window, "scrollY");
+
+    // The next page: Ann.
+    scrollTo.mockClear();
+    const annHome = summary({ id: "k9", name: "Ann's books", isDefault: true, count: 2 });
+    vi.mocked(api.getMe).mockResolvedValue(ann);
+    vi.mocked(api.myCollections).mockResolvedValue({ owner: { id: "2", name: "Ann", pictureUrl: null }, collections: [annHome] });
+    vi.mocked(api.getShelf).mockResolvedValue(shelfOf(annHome, [item({ copyId: "x" }), item({ copyId: "y", home: false })]));
+    vi.mocked(api.listRequests).mockResolvedValue({ requests: [] });
+    render(<App />);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "All" })).toBeInTheDocument());
+    await act(async () => {});
+    expect(screen.getByRole("searchbox", { name: "Find a book" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Book x, An Author" })).toBeInTheDocument();
+  } finally {
+    scrollTo.mockRestore();
+    if (scrollYOwn) Object.defineProperty(window, "scrollY", scrollYOwn);
+    else Reflect.deleteProperty(window, "scrollY");
+  }
+});
+
+test.each([
+  ["/", "/"],
+  // The legacy address: Mine draws before App's effect rewrites it to /, and the place was saved at /.
+  ["/mine", "/mine"],
+])("a remembered wall at %s restores its place with the tab bar's room already made", (_name, path) => {
+  const root = document.createElement("div");
+  root.id = "root";
+  document.body.append(root);
+  // Without the room the document is shorter, and a scroll near the bottom would be clamped short of the place.
+  const calls: { y: unknown; room: boolean }[] = [];
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
+    calls.push({ y, room: root.classList.contains("has-tab-bar") });
+  }) as typeof window.scrollTo);
+  try {
+    const home = summary({ id: "k1", name: "Home library", isDefault: true, count: 2 });
+    remember("read:me", natalie.id, natalie, clearCount());
+    remember("read:mine:wall", natalie.id, { collections: [home], items: [item({ copyId: "a" }), item({ copyId: "b" })], failed: 0 }, clearCount());
+    remember("read:mine:requests", natalie.id, [], clearCount());
+    sessionStorage.setItem(`wall:${natalie.id}:/`, JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 600 }));
+    vi.mocked(api.getMe).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));
+    at(path);
+    render(<App />);
+    expect(calls).toEqual([{ y: 600, room: true }]);
+  } finally {
+    scrollTo.mockRestore();
+    root.remove();
+  }
 });

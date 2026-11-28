@@ -1,6 +1,7 @@
 import { toIsbn13 } from "../../shared/isbn";
 import { cleanBookFacts } from "../../shared/bookFacts";
 import type { BookInfo } from "../../shared/types";
+import { USER_AGENT } from "../userAgent";
 
 export type BookSource = {
   name: string;
@@ -13,9 +14,6 @@ export type BookSource = {
 export class SourceError extends Error {
   override name = "SourceError";
 }
-
-// Open Library asks API clients to name themselves and say where to reach them.
-const USER_AGENT = "NataliesLittleLibrary/1 (+https://github.com/JamesAwesome/natalieslittlelibrary)";
 
 // A miss is `200 {}`; a found book is the value under `ISBN:<isbn>`. A non-200 answer throws; a 200 with an unexpected body is not found.
 export const openLibrary: BookSource = {

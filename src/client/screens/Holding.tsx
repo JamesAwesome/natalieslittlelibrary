@@ -8,9 +8,10 @@ import { Trouble } from "./Trouble";
 import { useLoaded } from "./useLoaded";
 
 export function Holding({ member, returnTo }: { member: Member | null; returnTo: string }) {
-  const { state, retry } = useLoaded(async () => (await getHolding()).items, member !== null);
+  const { state, retry } = useLoaded(async () => (await getHolding()).items, member !== null,
+    member && { key: "read:holding", member: member.id });
   const ready = state.status === "ok";
-  const [filter, setFilter] = useWallPlace(wallKey(), ready, []);
+  const [filter, setFilter] = useWallPlace(wallKey(member), ready, []);
   if (member === null || state.status === "lost") {
     return (
       <div className="shelf-page">

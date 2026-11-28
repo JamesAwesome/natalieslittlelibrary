@@ -8,8 +8,10 @@ import { FriendRows } from "../screens/Members";
 import { TabBar } from "../TabBar";
 import "../styles/index.css";
 import { CoverWall, type WallKind } from "../wall/CoverWall";
+import { useWallPlace, wallKey } from "../wall/memory";
 import { ALL, type Status, type WallFilter } from "../wall/model";
-import type { CopyView } from "../../shared/types";
+import { useLoaded } from "../screens/useLoaded";
+import type { CopyView, ShelfItem } from "../../shared/types";
 import { tabRoot, type Tab } from "../shell";
 import {
   BOOK_COLLECTIONS, BOOK_FRIEND, BOOK_GOOGLE, BOOK_GOOGLE_SHORT, BOOK_LONG, BOOK_OWNER, BOOK_OWNERLESS, BOOK_VIEWER, FAILED, FAILED_LONG, LOADED, LONG_TITLE, NO_COVER, NO_COVER_LONG,
@@ -73,7 +75,36 @@ function TabBarView() {
 
 // &kind=friend|holding|… picks another wall, &loading shows the skeleton, &empty shows an empty wall,
 // &status=out|home|unlabelled, &collection=<id> and &q=<words> start with that filter.
+// &remember loads it instead as a screen does: drawn from the read memory, refreshed 600ms later, its place kept.
 function WallView() {
+  return new URLSearchParams(location.search).has("remember") ? <RememberedWall /> : <FixtureWall />;
+}
+
+// With &grow the refresh answers with twelve more covers, titled "Aa…", which sort above anything scrolled into view.
+const GROWN: ShelfItem[] = WALL.slice(0, 12).map((it, i) => ({ ...it, copyId: `g${i + 1}`, book: { ...it.book, title: `Aa ${i + 1}` } }));
+const loadWall = () => new Promise<ShelfItem[]>((resolve) => {
+  setTimeout(() => resolve(new URLSearchParams(location.search).has("grow") ? [...GROWN, ...WALL] : WALL), 600);
+});
+
+function RememberedWall() {
+  document.getElementById("root")?.classList.add("has-tab-bar");
+  const { state } = useLoaded(loadWall, true, { key: "read:preview:wall", member: "preview" });
+  const ready = state.status === "ok";
+  const [filter, setFilter] = useWallPlace(wallKey({ id: "preview" }), ready, WALL_COLLECTIONS.map((c) => c.id));
+  return (
+    <>
+      <main>
+        <CoverWall
+          kind="mine" title="My books" items={ready ? state.data : []} collections={WALL_COLLECTIONS} filter={filter} onFilter={setFilter}
+          onNewCollection={() => {}} loading={!ready} empty={<p>You haven’t added any books yet.</p>}
+        />
+      </main>
+      <TabBar active="books" />
+    </>
+  );
+}
+
+function FixtureWall() {
   document.getElementById("root")?.classList.add("has-tab-bar");
   const params = new URLSearchParams(location.search);
   const kind = (params.get("kind") ?? "mine") as WallKind;

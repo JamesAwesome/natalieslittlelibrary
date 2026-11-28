@@ -20,13 +20,16 @@ async function loadWall(): Promise<Wall> {
 }
 
 export function Mine({ member, returnTo }: { member: Member | null; returnTo: string }) {
-  const { state, reload, lose, retry } = useLoaded(loadWall, member !== null);
+  // A wall with a shelf missing is shown but not remembered.
+  const { state, reload, lose, retry } = useLoaded(loadWall, member !== null,
+    member && { key: "read:mine:wall", member: member.id, keep: (w) => w.failed === 0 });
   // Requests are their own read: if it fails the bar says so and the shelves stay.
-  const requests = useLoaded(async () => (await listRequests()).requests, member !== null);
+  const requests = useLoaded(async () => (await listRequests()).requests, member !== null,
+    member && { key: "read:mine:requests", member: member.id });
   // The covers wait for both reads. The requests bar sits above them, so arriving later it would push down a
   // wall whose scroll place had just been restored; nothing above the grid may change height after `ready`.
   const ready = state.status === "ok" && requests.state.status !== "loading";
-  const [filter, setFilter] = useWallPlace(wallKey(), ready, state.status === "ok" ? state.data.collections.map((c) => c.id) : []);
+  const [filter, setFilter] = useWallPlace(wallKey(member), ready, state.status === "ok" ? state.data.collections.map((c) => c.id) : []);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, guard, live } = useGuard();

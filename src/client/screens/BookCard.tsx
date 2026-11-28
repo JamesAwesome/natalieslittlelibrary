@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { largerCover } from "../covers";
+import { coverSrc, largerCover } from "../covers";
 import type { Holder, Person } from "../../shared/types";
 
 // A person's name as shown: a removed member says so.
@@ -27,11 +27,11 @@ export function Cover(props: { url: string | null; title: string; authors: strin
 }
 
 function CoverFor({ url, title, authors, size = "row" }: { url: string | null; title: string; authors: string[]; size?: CoverSize }) {
-  // The hero asks for a larger image first. Failed attempts so far: 0, then 1 (the stored URL), then 2 (give up).
+  // Each attempt is the proxied route first and the stored direct URL last; the hero asks for a larger image before those.
+  // The failed attempts so far index into the list, and running off its end gives up.
   const [failures, setFailures] = useState(0);
   const [ready, setReady] = useState(false);
-  const larger = size === "hero" && url ? largerCover(url) : url;
-  const attempts = url && larger !== url ? [larger, url] : [url];
+  const attempts = url ? [...new Set([...(size === "hero" ? [coverSrc(largerCover(url))] : []), coverSrc(url), url])] : [null];
   const broken = failures >= attempts.length;
   const state = !url ? "none" : broken ? "failed" : "loaded";
   const [width, height] = BOX[size];

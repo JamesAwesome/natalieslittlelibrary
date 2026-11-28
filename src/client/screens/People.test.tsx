@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
+import { clearCount, remember } from "../readMemory";
 import type { PersonSummary } from "../../shared/types";
 import { People } from "./People";
 import { item, me } from "./shelfFixtures";
@@ -127,4 +128,11 @@ test("each person's name is an h2 under the h1", async () => {
   show();
   expect(await screen.findByRole("heading", { level: 2, name: "Sarah" })).toBeInTheDocument();
   expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+});
+
+test("a return visit draws the remembered people at once", () => {
+  remember("read:people", me.id, [sarah], clearCount());
+  vi.mocked(api.listPeople).mockReturnValue(new Promise(() => {}));
+  show();
+  expect(screen.getByRole("heading", { name: "Sarah" })).toBeInTheDocument();
 });

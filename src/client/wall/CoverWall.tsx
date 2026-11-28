@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent
 import type { CollectionRef, ShelfItem } from "../../shared/types";
 import { Cover, holderLabel, Name, personLabel } from "../screens/BookCard";
 import { AlphaRail } from "./AlphaRail";
+import { useKeepInView } from "./keepInView";
 import { anchorTop, WALL_ANCHOR } from "./memory";
 import { ALL, applyFilter, countLine, groupByLetter, showRail, type Status, type WallFilter } from "./model";
 
@@ -58,6 +59,7 @@ export function CoverWall(props: Props) {
   const chipsShown = chips && !loading && (items.length > 0 || kind === "mine");
   // The find box rides in the chips row, under the chips on a phone; with no books there is nothing to find.
   const find = chipsShown && items.length > 0;
+  useKeepInView(filter, !!loading);
   const pick = (letter: string) => document.getElementById(letterId(letter))?.scrollIntoView({ block: "start", behavior: "instant" });
 
   return (
@@ -182,7 +184,7 @@ function Tile({ kind, item }: { kind: WallKind; item: ShelfItem }) {
   const { title, authors, coverUrl } = item.book;
   const n = note(kind, item);
   return (
-    <li className="wall-tile">
+    <li className="wall-tile" data-copy-id={item.copyId}>
       <a className="wall-link" href={`/copies/${encodeURIComponent(item.copyId)}`} aria-describedby={n ? id : undefined}>
         <span className="visually-hidden">{[title, ...authors].join(", ")}</span>
         <Cover url={coverUrl} title={title} authors={authors} size="wall" />
