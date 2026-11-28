@@ -1169,6 +1169,8 @@ test("include=mine adds the member's own bound labels; anything else is blanks o
 });
 
 describe("/covers", () => {
+  // A guard that let a refused request through would otherwise reach the real host; the 200 tests stub their own.
+  beforeEach(() => vi.stubGlobal("fetch", async () => { throw new Error("a cover test reached the network"); }));
   afterEach(() => vi.unstubAllGlobals());
 
   test.each(["/covers/xx/b/id/1-M.jpg", "/covers/ol/../b/id/1-M.jpg", "/covers/ol/b/isbn/9780141439518-M.jpg", "/covers/gb/books?id=x"])(
