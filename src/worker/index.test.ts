@@ -1195,5 +1195,17 @@ describe("/covers", () => {
     const res = await exports.default.fetch("https://books.test/covers/ol/b/id/999000001-M.jpg");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("image/jpeg");
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([0xff, 0xd8, 0xff, 0xd9]);
+  });
+
+  test("a cover builds no services: an env that throws on any read still gets its cover", async () => {
+    vi.stubGlobal("fetch", async () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { status: 200, headers: { "content-type": "image/jpeg" } }));
+    const env = new Proxy({}, { get: () => { throw new Error("services were built for a cover"); } }) as Env;
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} } as unknown as ExecutionContext;
+    const res = await app.fetch(new Request("https://books.test/covers/ol/b/id/999000002-M.jpg"), env, ctx);
+    await Promise.all(pending);
+    expect(res.status).toBe(200);
   });
 });
