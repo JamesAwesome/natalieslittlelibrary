@@ -9,6 +9,20 @@ const EPOCH_KEY = "read-epoch";
 type Envelope = { build: string; epoch: number; member: string; data: unknown };
 
 let clears = 0;
+// The epoch this tab last saw. Another tab's sign-in or sign-out changes it, and counts here as a clear.
+let seenEpoch: number | undefined;
+
+function observeEpoch(): void {
+  let now: number;
+  try {
+    now = currentEpoch();
+  } catch {
+    return;
+  }
+  const before = seenEpoch;
+  seenEpoch = now;
+  if (before !== undefined && before !== now) forgetAll();
+}
 
 function currentEpoch(): number {
   const n = Number(localStorage.getItem(EPOCH_KEY));
@@ -37,6 +51,7 @@ function isEnvelope(v: unknown): v is Envelope {
 
 /** The data, if `key` holds a usable entry: this build, the current epoch, and (when `member` is given) that member. */
 export function recall<T>(key: string, member?: string): T | undefined {
+  observeEpoch();
   try {
     const raw = sessionStorage.getItem(key);
     if (raw === null) return undefined;
@@ -68,7 +83,12 @@ export function recall<T>(key: string, member?: string): T | undefined {
 
 /** Stores the envelope, unless a clear has happened since `since` (a clearCount() taken when the read began). A failed setItem removes the key. */
 export function remember(key: string, member: string, data: unknown, since: number): void {
+  observeEpoch();
   if (since !== clears) return;
+  if (data === undefined) {
+    removeKey(key);
+    return;
+  }
   try {
     const envelope: Envelope = { build: __BUILD_ID__, epoch: currentEpoch(), member, data };
     try {
@@ -82,6 +102,7 @@ export function remember(key: string, member: string, data: unknown, since: numb
 }
 
 export function clearCount(): number {
+  observeEpoch();
   return clears;
 }
 
@@ -108,7 +129,9 @@ export function forget(key: string): void {
 export function newEpoch(): void {
   forgetAll();
   try {
-    localStorage.setItem(EPOCH_KEY, String(currentEpoch() + 1));
+    const next = currentEpoch() + 1;
+    localStorage.setItem(EPOCH_KEY, String(next));
+    seenEpoch = next;
   } catch {
     // Without localStorage nothing is recalled or remembered anyway.
   }

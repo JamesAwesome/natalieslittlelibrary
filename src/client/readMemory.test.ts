@@ -1,5 +1,8 @@
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { clearCount, forget, forgetAll, newEpoch, recall, remember } from "./readMemory";
+
+// Tests reset localStorage; bring the module's seen epoch back in step.
+beforeEach(() => void clearCount());
 
 const envelope = (over: Record<string, unknown> = {}) =>
   JSON.stringify({ build: "test", epoch: 0, member: "m", data: 1, ...over });
@@ -80,6 +83,11 @@ test.each([
   ["[]"],
   ['{"build":"test"}'],
   ['{"build":"test","epoch":"x","member":"m","data":1}'],
+  ['{"epoch":0,"member":"m","data":1}'],
+  ['{"build":"test","member":"m","data":1}'],
+  ['{"build":"test","epoch":0,"member":5,"data":1}'],
+  ['{"build":"test","epoch":0,"data":1}'],
+  ['{"build":"test","epoch":0,"member":"m"}'],
 ])("junk is ignored and removed: %s", (raw) => {
   sessionStorage.setItem("read:x", raw);
   expect(recall("read:x", "m")).toBeUndefined();
@@ -122,4 +130,44 @@ test("storage that throws on every call: recall is undefined, remember and forge
     vi.stubGlobal("sessionStorage", realSession);
     vi.stubGlobal("localStorage", realLocal);
   }
+});
+
+test("a read in flight across another tab's new epoch does not store", () => {
+  const since = clearCount();
+  localStorage.setItem("read-epoch", "1");
+  remember("read:me", "alice", { id: "alice" }, since);
+  expect(sessionStorage.getItem("read:me")).toBeNull();
+  expect(recall("read:me")).toBeUndefined();
+});
+
+test("the first recall after another tab's new epoch clears", () => {
+  remember("read:a", "m", 1, clearCount());
+  expect(recall("read:a", "m")).toBe(1);
+  localStorage.setItem("read-epoch", "1");
+  expect(recall("read:a", "m")).toBeUndefined();
+  expect(sessionStorage.getItem("read:a")).toBeNull();
+});
+
+test("remember with undefined data removes the key", () => {
+  remember("read:x", "m", 1, clearCount());
+  remember("read:x", "m", undefined, clearCount());
+  expect(sessionStorage.getItem("read:x")).toBeNull();
+});
+
+test("localStorage that throws: remember stores nothing", () => {
+  const real = localStorage;
+  vi.stubGlobal("localStorage", {
+    getItem: () => {
+      throw new DOMException("denied", "SecurityError");
+    },
+    setItem: () => {
+      throw new DOMException("denied", "SecurityError");
+    },
+  });
+  try {
+    remember("read:x", "m", 1, clearCount());
+  } finally {
+    vi.stubGlobal("localStorage", real);
+  }
+  expect(sessionStorage.getItem("read:x")).toBeNull();
 });
