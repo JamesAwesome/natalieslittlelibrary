@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, test } from "vitest";
-import { fontPreloadTags } from "./fontPreload";
+import { fontPreloadTags } from "./fontPreload.ts";
 
 const bundle = ["assets/index-abc.js", "assets/fraunces-latin-wght-normal-Ab12.woff2", "assets/fraunces-latin-ext-wght-normal-Zz.woff2",
   "assets/geist-latin-wght-normal-Cd34.woff2", "assets/geist-cyrillic-wght-normal-Q.woff2"];
