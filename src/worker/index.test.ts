@@ -1167,3 +1167,33 @@ test("include=mine adds the member's own bound labels; anything else is blanks o
   expect(await codes("")).toEqual([blank]);
   expect(await codes("?include=yes")).toEqual([blank]);
 });
+
+describe("/covers", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test.each(["/covers/xx/b/id/1-M.jpg", "/covers/ol/../b/id/1-M.jpg", "/covers/ol/b/isbn/9780141439518-M.jpg", "/covers/gb/books?id=x"])(
+    "%s is 404",
+    async (path) => {
+      const res = await exports.default.fetch(`https://books.test${path}`);
+      expect(res.status).toBe(404);
+      expect(res.headers.get("content-type") ?? "").not.toMatch(/^text\/html/);
+    },
+  );
+
+  test("POST /covers/ol/b/id/1-M.jpg is 405", async () => {
+    const res = await exports.default.fetch("https://books.test/covers/ol/b/id/1-M.jpg", { method: "POST" });
+    expect(res.status).toBe(405);
+  });
+
+  test("a cross-site cover request is 403", async () => {
+    const res = await exports.default.fetch("https://books.test/covers/ol/b/id/1-M.jpg", { headers: { "sec-fetch-site": "cross-site" } });
+    expect(res.status).toBe(403);
+  });
+
+  test("a signed-out cover request is never 401", async () => {
+    vi.stubGlobal("fetch", async () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { status: 200, headers: { "content-type": "image/jpeg" } }));
+    const res = await exports.default.fetch("https://books.test/covers/ol/b/id/999000001-M.jpg");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+  });
+});

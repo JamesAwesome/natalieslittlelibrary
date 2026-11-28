@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { ImportRow, Member, Rejection, RejectionReason } from "../shared/types";
+import { createCoverProxy } from "./covers";
 import { createBookLookup, lookupSources, type BookLookup } from "./booklookup";
 import { createLedger, parseLendTo, type Ledger } from "./ledger";
 import { createMembership, googleProvider, type Identified, type Membership } from "./membership";
@@ -55,6 +56,11 @@ app.onError((_err, c) => {
   }
   return c.text("Internal Server Error", 500, { "cache-control": "no-store" });
 });
+
+// Covers are public and need no services, so this is registered before they are built.
+// fetch and caches.default are read per request, never captured at load.
+app.all("/covers/*", (c) =>
+  createCoverProxy({ fetch: (input, init) => fetch(input, init), cache: caches.default }).handle(c.req.raw, (p) => c.executionCtx.waitUntil(p)));
 
 app.use("*", async (c, next) => { c.set("services", servicesFor(c.env)); await next(); });
 
