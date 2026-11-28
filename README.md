@@ -68,6 +68,8 @@ CI runs the checks, then the `deploy` job refuses a lightweight tag or a tag who
 
 Tags are the release record: never move or reuse one. A bad release is fixed by a new tag. CI refuses any tag that is not the highest version, so re-running an old release's workflow does not redeploy it; to roll back, tag the older commit with a new, higher version.
 
+Hashed files under `/assets/` are cached for a year (`public/_headers`), so a release that reverts code must change the reverted chunks so their hashes differ. Otherwise a browser that kept the single-page-app fallback page under an old file name could serve it in place of the restored file. The design is in `docs/superpowers/specs/2026-11-28-caching-and-shift-design.md`, under "Asset headers".
+
 These checks live in the workflow file of the tagged commit, so they stop mistakes, not a person with write access who edits the workflow; GitHub-enforced limits (protected branches, deployment rules, environment secrets) need a public repository or a paid plan.
 
 This repository is public, and these repository settings keep it safe. They are not in the code, so recreate them if the repository is ever moved or rebuilt:
