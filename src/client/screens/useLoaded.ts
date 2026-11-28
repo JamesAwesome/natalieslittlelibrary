@@ -51,10 +51,10 @@ export function useLoaded<T>(load: () => Promise<T>, enabled: boolean, memory?: 
       if (!live.current || mine !== latest.current) return;
       if (!mem) return setState({ status: "ok", data });
       fromMemory.current = false;
-      const text = JSON.stringify(data);
-      if (text === shown.current) return;
-      setState({ status: "ok", data }, text);
+      // Stored even when unchanged, so a write's clear followed by an unchanged refresh doesn't leave the key empty.
       if (mem.keep?.(data) !== false) remember(mem.key, mem.member, data, since);
+      const text = JSON.stringify(data);
+      if (text !== shown.current) setState({ status: "ok", data }, text);
     } catch (e) {
       if (!live.current || mine !== latest.current) return;
       if (e instanceof ApiError && e.status === 401) {

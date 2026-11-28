@@ -87,6 +87,22 @@ test("a refresh with the same data does not re-render", async () => {
   expect(p.renders.length).toBe(before);
 });
 
+test("after a write's clear, a refresh with the same data doesn't re-render but remembers it again", async () => {
+  seed(wall(["a"]));
+  const { load, pending } = loads<Wall>();
+  const p = probe(load, mem);
+  await act(async () => pending[0].resolve(wall(["a"])));
+  const before = p.renders.length;
+  forgetAll();
+  expect(recall(key, "m")).toBeUndefined();
+  await act(async () => {
+    void p.hook().reload();
+  });
+  await act(async () => pending[1].resolve(wall(["a"])));
+  expect(p.renders.length).toBe(before);
+  expect(recall(key, "m")).toEqual(wall(["a"]));
+});
+
 test("a refresh with different data shows it and stores it", async () => {
   seed(wall(["a"]));
   const { load, pending } = loads<Wall>();
