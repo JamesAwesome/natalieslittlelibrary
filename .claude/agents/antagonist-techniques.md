@@ -151,6 +151,26 @@ cut or merge the entries whose shape has not recurred.
   the `.wall` padding, which suppressed Chrome's anchoring, and the covers moved
   about 629px. An anchoring probe must cross every layout threshold the refresh
   can cross, not just add rows.
+- **"The skeleton swap doesn't shift."** Believed because Chrome's layout-shift
+  score read 0 across the skeleton-to-content swap. CLS scores only nodes present
+  in both frames, and React replaces the skeleton's nodes, so a 160px move
+  scored 0. Settled by measuring the first content box's rect in the skeleton,
+  after the swap and once settled, with a 100px insert above the wall as a
+  control to prove the observer works (it scored 0.113).
+- **"A preview state reproduces the screen's state."** The preview flipped
+  `loading` but kept feeding the loaded `items`, and it never passed Shelf's
+  `top`. A reservation keyed on `items` read 0 in the preview, while a preview
+  fed as the screens are read -9.3 (a mutant), and the collection walls moved
+  44-116px unseen. Settled for `items`, `collections` and Shelf's `top` by
+  listing what each real screen passes CoverWall while loading and once loaded,
+  and feeding the preview the same. `title`, `incomplete` and Mine's `top` still
+  differ; the long-title wrap hid there.
+- **"Fonts don't shift the layout."** Believed because the fixture titles gave
+  identical tops with the web fonts blocked and open. With fixed line-heights a
+  font swap changes a box's height only through wrapping, so only text near a
+  wrap boundary can show it. Settled by sweeping the real text that can wrap
+  (names up to their 60-char cap) across widths in both font states: a ~20-char
+  title wrapped one line more in the fallback at 320-414px.
 
 ## Standing facts about this codebase's tools
 

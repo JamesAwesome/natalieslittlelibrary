@@ -88,7 +88,8 @@ function Page({ id, member, returnTo }: Props) {
 
   const shelf = state.status === "ok" ? state.data : null;
   const isOwner = shelf !== null && shelf.owner.id === member.id;
-  const top = shelf && (() => {
+  // While loading, a hidden line the box of "Owned by", so the first cover doesn't drop when the real one lands.
+  const top = !shelf ? <p aria-hidden="true">{"\u00a0"}</p> : (() => {
     const { collection, owner, items } = shelf;
     const canDelete = isOwner && !collection.isDefault && collection.count === 0 && items.length === 0;
     return (

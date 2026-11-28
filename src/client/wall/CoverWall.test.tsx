@@ -499,7 +499,7 @@ test("while loading it shows nine tile-shaped blocks, hidden, with no images, ch
   const { container } = wall({ loading: true, items: many(30) });
   expect(screen.getByRole("heading", { level: 1, name: "My books" })).toBeInTheDocument();
   const skeleton = container.querySelector(".wall-skeleton")!;
-  expect(skeleton).toHaveAttribute("aria-hidden", "true");
+  expect(skeleton.closest('[aria-hidden="true"]')).not.toBeNull();
   expect(skeleton.children).toHaveLength(9);
   expect(container.querySelector("img")).toBeNull();
   expect(screen.queryAllByRole("button")).toHaveLength(0);
@@ -646,4 +646,40 @@ describe("the find box", () => {
     expect(calls.map(([who]) => who)).toEqual(["Find a book", "All collections", "Home library", "Collection"]);
     for (const [, o] of calls) expect(o).toEqual({ preventScroll: true });
   });
+});
+
+test("the loading wall reserves the count line, the pinned row and a letter heading, all hidden, with nothing focusable", () => {
+  const { container } = wall({ items: [], collections: [], loading: true });
+  for (const sel of [".wall-count", ".wall-chips", ".wall-letter"]) {
+    const el = container.querySelector(sel);
+    expect(el, sel).not.toBeNull();
+    expect(el!.closest('[aria-hidden="true"]'), sel).not.toBeNull();
+  }
+  // The no-break space is what gives each box its line's height.
+  expect(container.querySelector(".wall-count")!.textContent).toBe("\u00a0");
+  expect(container.querySelector(".wall-letter")!.textContent).toBe("\u00a0");
+  expect(container.querySelectorAll("button, a, input")).toHaveLength(0);
+  expect(container.querySelector("[data-wall-anchor]")).toBeNull();
+  expect(container.querySelector(".wall-tile[data-copy-id]")).toBeNull();
+});
+
+test("Mine's skeleton reserves the rail gutter and the find row; a friend's reserves the find row only; Holding reserves neither", () => {
+  const attrs = (kind: WallKind) => {
+    const { container, unmount } = wall({ kind, items: [], collections: [], loading: true });
+    const w = container.querySelector(".wall")!;
+    const got = ["data-rail", "data-chips", "data-find"].filter((a) => w.hasAttribute(a));
+    unmount();
+    return got;
+  };
+  const chipsRow = (kind: WallKind) => {
+    const { container, unmount } = wall({ kind, items: [], collections: [], loading: true });
+    const has = container.querySelector(".wall-chips") !== null;
+    unmount();
+    return has;
+  };
+  expect(chipsRow("mine") && chipsRow("friend")).toBe(true);
+  for (const kind of ["holding", "my-collection", "friend-collection"] as const) expect(chipsRow(kind)).toBe(false);
+  expect(attrs("mine")).toEqual(["data-rail", "data-chips", "data-find"]);
+  expect(attrs("friend")).toEqual(["data-chips", "data-find"]);
+  for (const kind of ["holding", "my-collection", "friend-collection"] as const) expect(attrs(kind)).toEqual([]);
 });
