@@ -580,7 +580,8 @@ test("a broken cover image falls back to the placeholder", async () => {
   vi.mocked(api.getLabel).mockResolvedValue(asCopy(copyView()));
   const { container } = show();
   await screen.findByText(line("With Bob · Ann’s book"));
-  // The hero asks for the larger image first, so it takes two failures to give up.
+  // The hero tries the proxied larger image, the proxied stored one, then the stored one direct: three failures to give up.
+  act(() => { container.querySelector("img")!.dispatchEvent(new Event("error")); });
   act(() => { container.querySelector("img")!.dispatchEvent(new Event("error")); });
   act(() => { container.querySelector("img")!.dispatchEvent(new Event("error")); });
   expect(container.querySelector("img")).toBeNull();
