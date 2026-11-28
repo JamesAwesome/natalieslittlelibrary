@@ -55,6 +55,9 @@ export function App() {
   const shell = useMemo(() => ({ setTab, setSignedOut }), []);
   const showBar = member !== undefined && member !== null && !signedOut;
 
+  // Made during render, not only in the effect: a remembered wall restores its place in its own layout effect, which
+  // runs before any effect of App's, and without the room a scroll near the wall's end is clamped short.
+  if (showBar) document.getElementById("root")?.classList.add("has-tab-bar");
   useEffect(() => {
     if (!showBar) return;
     const root = document.getElementById("root");
@@ -119,6 +122,7 @@ export function App() {
 
   if (member === undefined) return <h1>{APP_NAME}</h1>;
 
+  // `route` never changes within App, so the keys below are inert: insurance in case navigation stops being a full page load.
   const screen =
     route.name === "more" ? (
       <More

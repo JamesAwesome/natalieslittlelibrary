@@ -637,3 +637,34 @@ test.each([
     else Reflect.deleteProperty(window, "scrollY");
   }
 });
+
+test.each([
+  ["/", "/"],
+  // The legacy address: Mine draws before App's effect rewrites it to /, and the place was saved at /.
+  ["/mine", "/mine"],
+])("a remembered wall at %s restores its place with the tab bar's room already made", (_name, path) => {
+  const root = document.createElement("div");
+  root.id = "root";
+  document.body.append(root);
+  // Without the room the document is shorter, and a scroll near the bottom would be clamped short of the place.
+  const calls: { y: unknown; room: boolean }[] = [];
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
+    calls.push({ y, room: root.classList.contains("has-tab-bar") });
+  }) as typeof window.scrollTo);
+  try {
+    const home = summary({ id: "k1", name: "Home library", isDefault: true, count: 2 });
+    remember("read:me", natalie.id, natalie, clearCount());
+    remember("read:mine:wall", natalie.id, { collections: [home], items: [item({ copyId: "a" }), item({ copyId: "b" })], failed: 0 }, clearCount());
+    remember("read:mine:requests", natalie.id, [], clearCount());
+    sessionStorage.setItem(`wall:${natalie.id}:/`, JSON.stringify({ filter: { status: "all", collectionId: null }, scrollY: 600 }));
+    vi.mocked(api.getMe).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.myCollections).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.listRequests).mockReturnValue(new Promise(() => {}));
+    at(path);
+    render(<App />);
+    expect(calls).toEqual([{ y: 600, room: true }]);
+  } finally {
+    scrollTo.mockRestore();
+    root.remove();
+  }
+});

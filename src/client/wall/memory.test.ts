@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { loadPlace, savePlace, useWallPlace, WALL_ANCHOR } from "./memory";
+import { loadPlace, savePlace, useWallPlace, WALL_ANCHOR, wallKey } from "./memory";
 import { ALL } from "./model";
 
 const KEY = "wall:/shelf";
@@ -253,4 +253,12 @@ test("an unmount save, with the wall already gone, keeps the anchor offset last 
   setScrollY(0);
   unmount();
   expect(loadPlace(KEY)).toEqual({ filter: ALL, scrollY: 800, anchor: 500 });
+});
+
+test("the wall key is one per member and path, and the legacy /mine is the same wall as /", () => {
+  vi.stubGlobal("location", { pathname: "/mine" });
+  expect(wallKey({ id: "1" })).toBe("wall:1:/");
+  vi.stubGlobal("location", { pathname: "/collections/k1" });
+  expect(wallKey({ id: "1" })).toBe("wall:1:/collections/k1");
+  expect(wallKey(null)).toBe("wall:-:/collections/k1");
 });
