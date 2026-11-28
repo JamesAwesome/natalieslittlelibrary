@@ -16,6 +16,7 @@ import type {
   ShelfItem,
   SheetSummary,
 } from "../shared/types";
+import { forgetAll, newEpoch } from "./readMemory";
 
 export class ApiError extends Error {
   status: number;
@@ -28,7 +29,19 @@ export class ApiError extends Error {
   }
 }
 
+// A write clears every remembered read when it starts and again when it settles, so no screen redraws a state the
+// write may have changed, and no read that was in flight across it stores. Any 401 clears them too.
 async function call<T>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
+  const write = method !== "GET";
+  if (write) forgetAll();
+  try {
+    return await send<T>(path, method, body, signal);
+  } finally {
+    if (write) forgetAll();
+  }
+}
+
+async function send<T>(path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(
     path,
     method === "GET"
@@ -40,6 +53,7 @@ async function call<T>(path: string, method = "GET", body?: unknown, signal?: Ab
         },
   );
   if (!res.ok) {
+    if (res.status === 401) forgetAll();
     let rejected: RejectionReason | null = null;
     try {
       const parsed = (await res.json()) as { rejected?: unknown } | null;
@@ -63,6 +77,8 @@ export async function getMe(): Promise<Member | null> {
 }
 
 export async function logout(): Promise<void> {
+  // Before the request: whatever it answers, this member's reads are never drawn again, in this tab or another.
+  newEpoch();
   const res = await fetch("/auth/logout", { method: "POST" });
   if (!res.ok) throw new Error(`/auth/logout failed: ${res.status}`);
 }
