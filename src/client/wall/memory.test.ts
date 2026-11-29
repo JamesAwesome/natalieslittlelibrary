@@ -255,6 +255,24 @@ test("an unmount save, with the wall already gone, keeps the anchor offset last 
   expect(loadPlace(KEY)).toEqual({ filter: ALL, scrollY: 800, anchor: 500 });
 });
 
+test("a peek neither restores nor saves", () => {
+  const place = { filter: { status: "home" as const, collectionId: "k1", q: "dune" }, scrollY: 400 };
+  savePlace(KEY, place);
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const peek = { status: "out" as const, collectionId: null };
+  const { result, unmount } = renderHook(() => useWallPlace(KEY, true, ["k1"], peek));
+  expect(result.current[0]).toEqual(peek);
+  expect(scrollTo).not.toHaveBeenCalled();
+  act(() => result.current[1]({ status: "all", collectionId: null }));
+  setScrollY(250);
+  window.dispatchEvent(new Event("scroll"));
+  window.dispatchEvent(new Event("pagehide"));
+  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+  unmount();
+  expect(loadPlace(KEY)).toEqual(place);
+});
+
 test("the wall key is one per member and path, and the legacy /mine is the same wall as /", () => {
   vi.stubGlobal("location", { pathname: "/mine" });
   expect(wallKey({ id: "1" })).toBe("wall:1:/");

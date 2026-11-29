@@ -4,6 +4,7 @@ import { cleanCollectionName } from "../../shared/collectionName";
 import { ApiError, approveRequest, createCollection, declineRequest, listRequests, myCollections } from "../api";
 import { CoverWall } from "../wall/CoverWall";
 import { loadShelves } from "../wall/load";
+import type { WallFilter } from "../wall/model";
 import { useWallPlace, wallKey } from "../wall/memory";
 import { Name, personLabel } from "./BookCard";
 import { APP_NAME } from "../shell";
@@ -29,7 +30,9 @@ export function Mine({ member, returnTo }: { member: Member | null; returnTo: st
   // The covers wait for both reads. The requests bar sits above them, so arriving later it would push down a
   // wall whose scroll place had just been restored; nothing above the grid may change height after `ready`.
   const ready = state.status === "ok" && requests.state.status !== "loading";
-  const [filter, setFilter] = useWallPlace(wallKey(member), ready, state.status === "ok" ? state.data.collections.map((c) => c.id) : []);
+  // /?out is the Me tab's "lent out now" look: Out, whatever place was saved, and it saves none.
+  const peek: WallFilter | undefined = location.search === "?out" ? { status: "out", collectionId: null } : undefined;
+  const [filter, setFilter] = useWallPlace(wallKey(member), ready, state.status === "ok" ? state.data.collections.map((c) => c.id) : [], peek);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const { busy, guard, live } = useGuard();
