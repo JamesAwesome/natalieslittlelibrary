@@ -408,3 +408,17 @@ test("a failed load shows the message, not the loading line", async () => {
   await screen.findByText("Couldn't load your people, but you can still type a name.");
   expect(screen.queryByText("Loading your people.")).not.toBeInTheDocument();
 });
+
+test("a manual Add pick is dropped when the text changes, so Enter cannot create a person from a fragment", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, { id: "9", name: "Zoe", pictureUrl: null }] });
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [] });
+  const onLend = await typed("Zed");
+  await userEvent.click(await screen.findByRole("radio", { name: /^Add "Zed"/ }));
+  const box = screen.getByRole("textbox");
+  await userEvent.type(box, "{Backspace}{Backspace}o");
+  expect(await screen.findByRole("radio", { name: /^Zoe\b/ })).not.toBeChecked();
+  expect(screen.getByRole("radio", { name: /^Add "Zo"/ })).not.toBeChecked();
+  expect(lendButton("Lend")).toBeDisabled();
+  await userEvent.type(box, "{Enter}");
+  expect(onLend).not.toHaveBeenCalled();
+});

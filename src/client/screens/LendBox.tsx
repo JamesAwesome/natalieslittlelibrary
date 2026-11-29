@@ -71,7 +71,7 @@ export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: 
   const offerTyped = clean !== null && !taken && (loaded !== undefined || failed);
 
   const suggestions = choices.length;
-  const newChoice: Choice | undefined = offerTyped ? { key: "new", group: "new", label: clean.name, note: "Only you see this name. You can link it to their account later in People.", to: { name: clean.name }, isNew: true } : undefined;
+  const newChoice: Choice | undefined = offerTyped ? { key: `new:${clean.key}`, group: "new", label: clean.name, note: "Only you see this name. You can link it to their account later in People.", to: { name: clean.name }, isNew: true } : undefined;
   if (newChoice) choices.push(newChoice);
 
   // The pick is the manual one while its row is still listed; otherwise the one exact match, or the new name when nothing else is listed.
@@ -123,7 +123,7 @@ export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: 
         <ul className="lend-new">
           <li>
             <label>
-              <input type="radio" name="lend-to" checked={pick?.key === "new"} disabled={busy} aria-labelledby={`${uid}-add`} aria-describedby={`${uid}-note`} onChange={() => setPicked("new")} onClick={() => setPicked("new")} />
+              <input type="radio" name="lend-to" checked={pick?.key === newChoice.key} disabled={busy} aria-labelledby={`${uid}-add`} aria-describedby={`${uid}-note`} onChange={() => setPicked(newChoice.key)} onClick={() => setPicked(newChoice.key)} />
               <span>
                 <span id={`${uid}-add`}>Add "<Name>{newChoice.label}</Name>" as someone not on the app</span>{" "}
                 <span id={`${uid}-note`} className="note">{newChoice.note}</span>
