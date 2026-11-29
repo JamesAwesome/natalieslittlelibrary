@@ -61,7 +61,8 @@ export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: 
       (loaded?.unlinked.some((p) => keyOf(p.name) === clean.key) ?? false) ||
       (loaded?.linked.some((l) => keyOf(l.name) === clean.key) ?? false));
 
-  const offerTyped = clean !== null && !taken;
+  // Until the lists are in (or failed) a typed name might be a member, so it is not offered as new.
+  const offerTyped = clean !== null && !taken && (loaded !== undefined || failed);
 
   const suggestions = choices.length;
   if (offerTyped) choices.push({ key: "new", label: clean.name, tag: "", to: { name: clean.name }, isNew: true });
@@ -82,20 +83,20 @@ export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: 
   return (
     <form className="lend-box" onSubmit={submit}>
       <label>
-        Lend to
+        Who's borrowing it?
         <input ref={input} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} dir="auto" autoComplete="off" enterKeyHint="go" />
       </label>
       {failed && <p>Couldn't load your people, but you can still type a name.</p>}
       {tooLong && <p>Names are up to 60 characters.</p>}
       <div className="lend-actions">
-        <button type="submit" disabled={busy || !pick}>{busy ? "Lending…" : pick ? (pick.isNew ? `Lend to ${pick.label} (not on the app)` : `Lend to ${pick.label}`) : "Lend"}</button>
+        <button type="submit" disabled={busy || !pick}>{busy ? "Lending…" : pick ? <>Lend to <Name>{pick.label}</Name>{pick.isNew && " (not on the app)"}</> : "Lend"}</button>
         <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
       </div>
       <ul>
         {choices.map((c) => (
           <li key={c.key}>
             <label>
-              <input type="radio" name="lend-to" checked={pick?.key === c.key} disabled={busy} onChange={() => setPicked(c.key)} />
+              <input type="radio" name="lend-to" checked={pick?.key === c.key} disabled={busy} onChange={() => setPicked(c.key)} onClick={() => setPicked(c.key)} />
               <span>{c.isNew ? `Lend to "${c.label}"` : <Name>{c.label}</Name>}{c.tag && <> <span className="tag">{c.tag}</span></>}</span>
             </label>
           </li>

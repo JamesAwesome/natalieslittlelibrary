@@ -213,3 +213,47 @@ test("the input has focus when the box opens", async () => {
   render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={vi.fn()} busy={false} />);
   expect(screen.getByRole("textbox")).toHaveFocus();
 });
+
+test("the input is labelled Who's borrowing it?", async () => {
+  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={vi.fn()} busy={false} />);
+  expect(screen.getByLabelText("Who's borrowing it?")).toBe(screen.getByRole("textbox"));
+});
+
+test("before the lists load a typed name is not offered as new, and Enter lends nothing", async () => {
+  let release!: (v: { members: typeof owner[] }) => void;
+  vi.mocked(api.listMembers).mockReturnValue(new Promise((r) => { release = r; }));
+  const onLend = vi.fn();
+  render(<LendBox ownerId="1" holder={null} onLend={onLend} onCancel={vi.fn()} busy={false} />);
+  await userEvent.type(screen.getByRole("textbox"), "Sam{Enter}");
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(lendButton("Lend")).toBeDisabled();
+  expect(onLend).not.toHaveBeenCalled();
+  await act(async () => release({ members: [owner, sam, kim] }));
+  expect(await screen.findByRole("button", { name: "Lend to Sam" })).toBeEnabled();
+  expect(radio(/^Sam\b/)).toBeChecked();
+});
+
+test("Enter lends nothing when a member and a placeholder both match exactly", async () => {
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [{ id: "p9", name: "Sam", linked: null, holding: [] }] });
+  const onLend = await typed("sam{Enter}");
+  expect(onLend).not.toHaveBeenCalled();
+  expect(lendButton("Lend")).toBeDisabled();
+});
+
+test("a manual pick wins over the automatic one", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, sam, { id: "7", name: "Samantha", pictureUrl: null }] });
+  const onLend = await typed("sam");
+  await screen.findByRole("radio", { name: /^Sam\b/ });
+  expect(radio(/^Sam member/)).toBeChecked();
+  await userEvent.click(radio(/^Samantha\b/));
+  await userEvent.click(lendButton("Lend to Samantha"));
+  expect(onLend.mock.calls).toEqual([[{ member: "7" }]]);
+});
+
+test("tapping the already auto-picked row keeps it picked when the text changes", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, sam, { id: "7", name: "Samantha", pictureUrl: null }] });
+  await typed("sam");
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam member/ }));
+  await userEvent.type(screen.getByRole("textbox"), "{Backspace}");
+  expect(lendButton("Lend to Sam")).toBeEnabled();
+});
