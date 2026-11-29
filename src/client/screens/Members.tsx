@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
-import type { Member, Person } from "../../shared/types";
-import { ApiError, listMembers, memberCollections } from "../api";
+import type { Member, Person, PersonSummary } from "../../shared/types";
+import { ApiError, listMembers, listPeople, memberCollections } from "../api";
 import { CoverWall } from "../wall/CoverWall";
 import { loadShelves } from "../wall/load";
 import { useWallPlace, wallKey } from "../wall/memory";
@@ -50,12 +50,43 @@ function FriendRow({ person, count }: { person: Person; count: number | undefine
   );
 }
 
+// People the viewer has lent to who aren't on the app: their own private names, so they open in People, not a wall.
+// A linked one is the member it was linked to, already listed above. The count is the books they have now, as People
+// lists them (nearly always the viewer's; a copy given away or released while out stays counted).
+export function OffAppRows({ people }: { people: PersonSummary[] }) {
+  return (
+    <ul className="friend-list">
+      {people.map((p) => <OffAppRow key={p.id} person={p} />)}
+    </ul>
+  );
+}
+
+function OffAppRow({ person }: { person: PersonSummary }) {
+  const countId = useId();
+  const n = person.holding.length;
+  return (
+    <li>
+      <a className="friend-row" href={`/people#person-${encodeURIComponent(person.id)}`} aria-describedby={n === 0 ? undefined : countId}>
+        <Avatar person={{ id: person.id, name: person.name, pictureUrl: null }} size={40} off />
+        <span className="friend-name"><span className="friend-name-text"><Name>{person.name}</Name></span></span>
+        {n > 0 && <span id={countId} aria-hidden="true"><span className="count">has {n} {n === 1 ? "book" : "books"}</span></span>}
+      </a>
+    </li>
+  );
+}
+
 function List({ member, returnTo }: Omit<Props, "id">) {
   const { state, retry, lose } = useLoaded(async () => (await listMembers()).members, member !== null,
     member && { key: "read:members", member: member.id });
   const [counts, setCounts] = useState<Record<string, number>>({});
   const people = state.status === "ok" && member !== null ? others(state.data, member.id) : null;
   const key = people?.map((p) => p.id).join("\n");
+  // Read beside the members under People's own key, so a return visit draws both groups at once. The list waits for
+  // this read to settle, so the group never arrives late and pushes the rows down; a failed read leaves it out.
+  const off = useLoaded(async () => (await listPeople()).people, member !== null,
+    member && { key: "read:people", member: member.id });
+  const offApp = off.state.status === "ok" ? off.state.data.filter((p) => p.linked === null) : [];
+  const lost = state.status === "lost" || off.state.status === "lost";
 
   useEffect(() => {
     if (people === null) return;
@@ -73,15 +104,28 @@ function List({ member, returnTo }: Omit<Props, "id">) {
 
   return (
     <div className="shelf-page">
-      <h1>{member === null || state.status === "lost" ? APP_NAME : "Friends"}</h1>
-      {member === null || state.status === "lost" ? (
+      <h1>{member === null || lost ? APP_NAME : "Friends"}</h1>
+      {member === null || lost ? (
         <SignIn returnTo={returnTo} />
       ) : state.status === "gone" ? (
         <><p>That member isn't here.</p><BackLink /></>
       ) : state.status === "failed" ? (
         <Trouble onRetry={retry} />
-      ) : people ? (
-        people.length === 0 ? <p>No one else is here yet.</p> : <FriendRows people={people} counts={counts} />
+      ) : people && off.state.status !== "loading" ? (
+        offApp.length === 0 ? (
+          people.length === 0 ? <p>No one else is here yet.</p> : <FriendRows people={people} counts={counts} />
+        ) : (
+          <>
+            <section className="friend-group">
+              <h2>On the app</h2>
+              {people.length === 0 ? <p>No one else is here yet.</p> : <FriendRows people={people} counts={counts} />}
+            </section>
+            <section className="friend-group">
+              <h2>Not on the app</h2>
+              <OffAppRows people={offApp} />
+            </section>
+          </>
+        )
       ) : null}
     </div>
   );

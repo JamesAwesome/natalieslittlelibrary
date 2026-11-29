@@ -345,6 +345,7 @@ test("the shelf screens are routed", async () => {
   vi.mocked(api.myCollections).mockResolvedValue({ owner: { id: "1", name: "Natalie", pictureUrl: null }, collections: [] });
   vi.mocked(api.getHolding).mockResolvedValue({ items: [] });
   vi.mocked(api.listMembers).mockResolvedValue({ members: [] });
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [] });
   vi.mocked(api.memberCollections).mockResolvedValue({ owner: { id: "2", name: "Ann", pictureUrl: null }, collections: [] });
   vi.mocked(api.getShelf).mockRejectedValue(Object.assign(new api.ApiError(404, null), { status: 404 }));
   for (const [path, text] of [

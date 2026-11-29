@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Member, Person, PersonSummary } from "../../shared/types";
 import { cleanPersonName } from "../../shared/name";
 import { ApiError, linkPerson, listMembers, listPeople, renamePerson } from "../api";
@@ -55,10 +55,24 @@ export function People({ member, returnTo }: { member: Member | null; returnTo: 
     );
   }
 
+  // Friends links to a person as /people#person-<id>; the list arrives after the browser's own jump would have run,
+  // so bring that person into view once, on the first load.
+  const ready = state.status === "ok";
+  useEffect(() => {
+    if (!ready || !location.hash.startsWith("#person-")) return;
+    let id: string;
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      return; // a hand-edited hash that doesn't decode
+    }
+    document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [ready]);
+
   const one = (p: PersonSummary) => {
     const mine = step !== null && step.id === p.id ? step : null;
     return (
-      <section key={p.id} className="group">
+      <section key={p.id} id={`person-${p.id}`} className="group">
         <h2><Name>{p.name}</Name></h2>
         {p.linked && <p>Linked to <Name>{personLabel(p.linked)}</Name></p>}
         {mine?.kind === "rename" ? (

@@ -7,14 +7,14 @@ import { BookBack, BookHead, Copy, PublicBook } from "../screens/CopyPage";
 import { LendBox } from "../screens/LendBox";
 import { MeTools } from "../screens/Me";
 import { MeStats } from "../screens/MeStats";
-import { FriendRows } from "../screens/Members";
+import { FriendRows, OffAppRows } from "../screens/Members";
 import { TabBar } from "../TabBar";
 import "../styles/index.css";
 import { CoverWall, type WallKind } from "../wall/CoverWall";
 import { useWallPlace, wallKey } from "../wall/memory";
 import { ALL, type Status, type WallFilter } from "../wall/model";
 import { useLoaded } from "../screens/useLoaded";
-import type { CopyView, ShelfItem } from "../../shared/types";
+import type { CopyView, PersonSummary, ShelfItem } from "../../shared/types";
 import { tabRoot, type Tab } from "../shell";
 import {
   BOOK_COLLECTIONS, BOOK_FRIEND, BOOK_GOOGLE, BOOK_GOOGLE_SHORT, BOOK_LONG, BOOK_OWNER, BOOK_OWNERLESS, BOOK_VIEWER, FAILED, FAILED_LONG, LOADED, LONG_TITLE,
@@ -143,6 +143,14 @@ function FixtureWall() {
   );
 }
 
+// People off the app: two holding books, one holding none, a long name and a right-to-left one.
+const OFF_APP = [
+  { id: "p1", name: "Sarah", linked: null, holding: [{}, {}] },
+  { id: "p2", name: "Grandad", linked: null, holding: [] },
+  { id: "p3", name: "سارة", linked: null, holding: [{}] },
+  { id: "p4", name: "Aunt Bea from the allotment on Wolfeschlegelsteinhausenbergerdorff Lane", linked: null, holding: [{}, {}, {}] },
+] as unknown as PersonSummary[];
+
 function FriendsView() {
   document.getElementById("root")?.classList.add("has-tab-bar");
   const people = [
@@ -155,7 +163,10 @@ function FriendsView() {
   ];
   return (
     <>
-      <main><div className="shelf-page"><h1>Friends</h1><FriendRows people={people} counts={{ "2": 12, "3": 1, "4": 0, "5": 3 }} /></div></main>
+      <main><div className="shelf-page"><h1>Friends</h1>
+        <section className="friend-group"><h2>On the app</h2><FriendRows people={people} counts={{ "2": 12, "3": 1, "4": 0, "5": 3 }} /></section>
+        <section className="friend-group"><h2>Not on the app</h2><OffAppRows people={OFF_APP} /></section>
+      </div></main>
       <TabBar active="friends" />
     </>
   );

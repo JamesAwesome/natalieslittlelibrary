@@ -79,3 +79,31 @@
   font-weight: 600;
   line-height: 1;
 }
+
+/* Hallmark · component: list group · genre: editorial · theme: the app's own tokens (tokens.css)
+ * states: default · hover (name underline) · focus (global ring) · active (paper-2) · loading (group absent) · error (group left out)
+ * contrast: pass (muted on paper 6.46:1 light, 7.99:1 dark)
+ */
+
+/* When people off the app are listed too, the two groups are headed like the lend box's: muted, body size, display face. */
+.friend-group h2 {
+  margin: var(--space-4) 0 0;
+  font-size: inherit;
+  color: var(--color-muted);
+}
+
+.friend-group:first-of-type h2 {
+  margin-top: 0;
+}
+
+.friend-group > p {
+  margin: var(--space-2) 0 var(--space-4);
+}
+
+/* Someone off the app has no account and no picture: a quiet initial (muted on paper-2, 5.74:1 light, 7.13:1 dark)
+   in a hairline ring, so a member's accent disc still reads as the person you can open a wall for. */
+.avatar-initial.avatar-off {
+  background: var(--color-paper-2);
+  color: var(--color-muted);
+  box-shadow: inset 0 0 0 1px var(--color-rule);
+}
