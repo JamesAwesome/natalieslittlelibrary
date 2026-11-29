@@ -390,3 +390,21 @@ test("typing filters the full list", async () => {
   expect(screen.getAllByRole("radio", { name: /sees it|lent before/ })).toHaveLength(1);
   expect(radio(/^Kim\b/)).toBeInTheDocument();
 });
+
+test("while the lists load the box says so, and stops once they are in", async () => {
+  let release!: (v: { members: typeof owner[] }) => void;
+  vi.mocked(api.listMembers).mockReturnValue(new Promise((r) => { release = r; }));
+  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={vi.fn()} busy={false} />);
+  expect(screen.getByText("Loading your people.")).toBeInTheDocument();
+  await act(async () => release({ members: [owner, sam, kim] }));
+  expect(screen.queryByText("Loading your people.")).not.toBeInTheDocument();
+  expect(await screen.findByRole("radio", { name: /^Kim\b/ })).toBeInTheDocument();
+});
+
+test("a failed load shows the message, not the loading line", async () => {
+  vi.mocked(api.listPeople).mockRejectedValue(new Error("down"));
+  vi.mocked(api.listMembers).mockRejectedValue(new Error("down"));
+  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={vi.fn()} busy={false} />);
+  await screen.findByText("Couldn't load your people, but you can still type a name.");
+  expect(screen.queryByText("Loading your people.")).not.toBeInTheDocument();
+});

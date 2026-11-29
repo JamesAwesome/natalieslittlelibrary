@@ -57,7 +57,7 @@ export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: 
     if (link && !link.member.removed && link.member.id !== ownerId && link.member.id !== holderMember && !choices.some((c) => c.key === `m${link.member.id}`)) {
       choices.push({ key: `m${link.member.id}`, group: "app", label: link.member.name, note: ON_APP_NOTE, to: { member: link.member.id } });
     }
-    choices.sort((a, b) => a.group.localeCompare(b.group, "en") || a.label.localeCompare(b.label, "en"));
+    choices.sort((a, b) => a.label.localeCompare(b.label, "en"));
   }
   const tooLong = clean === null && Array.from(typed.trim()).length > 60;
   const taken =
@@ -93,6 +93,7 @@ export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: 
         Who's borrowing it?
         <input ref={input} type="text" value={typed} onChange={(e) => setTyped(e.target.value)} dir="auto" autoComplete="off" enterKeyHint="go" />
       </label>
+      {loaded === undefined && !failed && <p>Loading your people.</p>}
       {failed && <p>Couldn't load your people, but you can still type a name.</p>}
       {tooLong && <p>Names are up to 60 characters.</p>}
       <div className="lend-actions">

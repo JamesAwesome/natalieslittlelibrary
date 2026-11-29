@@ -216,17 +216,28 @@
 
 /* Lend and Cancel sit under the box, above the choices. */
 .lend-actions {
+  /* Stays in view while a long list scrolls, so the pick can always be lent. Paper behind it, so rows do not show through. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin: var(--space-3) 0 0;
+  padding: var(--space-2) 0;
+  background: var(--color-paper);
 }
 
 .lend-actions button {
+  margin: 0;
   max-width: 100%;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
+/* The row's gap spaces the buttons; the shared .book-flow margin would indent a wrapped Cancel. */
 .lend-actions button + button {
-  margin-left: var(--space-2);
+  margin: 0;
 }
 
 /* Each row is the name, then a muted second line. */

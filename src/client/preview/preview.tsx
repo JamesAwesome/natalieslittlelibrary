@@ -3,7 +3,7 @@
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Book, Cover, Name, type CoverSize } from "../screens/BookCard";
-import { BookBack, Copy, PublicBook } from "../screens/CopyPage";
+import { BookBack, BookHead, Copy, PublicBook } from "../screens/CopyPage";
 import { LendBox } from "../screens/LendBox";
 import { MeTools } from "../screens/Me";
 import { MeStats } from "../screens/MeStats";
@@ -208,9 +208,11 @@ function BookView() {
 }
 
 // The lend step of a book page, open, with the people and members loads stubbed (no API here).
-// &typed=<text> types that text once the lists are in; &pick=<name> then taps the row of that name.
+// &typed=<text> types that text once the lists are in; &pick=<name> then taps (and scrolls to) the row of that name.
 const LEND_MEMBERS = ["Natalie", "Sam", "Kim", "Wolfeschlegelsteinhausenbergerdorff"].map((name, i) => ({ id: String(i + 1), name, pictureUrl: null }));
-const LEND_PEOPLE = ["Sarah", "سارة", "Grandad"].map((name, i) => ({ id: `p${i + 1}`, name, linked: null, holding: [] }));
+// &many adds twelve more people, for a list longer than the screen.
+const MORE = new URLSearchParams(location.search).has("many") ? ["Aunt Bea", "Bill", "Carol", "Dev", "Eve", "Finn", "Gus", "Hana", "Ivy", "Jo", "Ken", "Zora"] : [];
+const LEND_PEOPLE = ["Sarah", "سارة", "Grandad", ...MORE].map((name, i) => ({ id: `p${i + 1}`, name, linked: null, holding: [] }));
 const realFetch = window.fetch.bind(window);
 function stubLendFetch() {
   window.fetch = (input, init) => {
@@ -228,14 +230,20 @@ function LendView() {
     const params = new URLSearchParams(location.search);
     const typed = params.get("typed");
     const pick = params.get("pick");
-    if (!typed) return;
+    if (!typed && !pick) return;
     const timer = setInterval(() => {
       const box = document.querySelector<HTMLInputElement>(".lend-box input[type=text]");
       if (!box || !document.querySelector(".lend-box input[type=radio]")) return;
       clearInterval(timer);
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, typed);
-      box.dispatchEvent(new Event("input", { bubbles: true }));
-      if (pick) setTimeout(() => [...document.querySelectorAll<HTMLInputElement>(".lend-box input[type=radio]")].find((r) => r.closest("label")?.textContent?.startsWith(pick))?.click(), 50);
+      if (typed) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, typed);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      if (pick) setTimeout(() => {
+        const row = [...document.querySelectorAll<HTMLInputElement>(".lend-box input[type=radio]")].find((r) => r.closest("label")?.textContent?.startsWith(pick));
+        row?.scrollIntoView({ block: "center" });
+        row?.click();
+      }, 50);
     }, 50);
     return () => clearInterval(timer);
   }, []);
@@ -244,6 +252,7 @@ function LendView() {
       <main>
         <div className="copy-page">
           <BookBack {...tabRoot.books} />
+          <BookHead book={BOOK_OWNER.book} />
           <div className="book-flow"><LendBox ownerId="1" holder={null} busy={false} onLend={() => {}} onCancel={() => {}} /></div>
         </div>
       </main>
