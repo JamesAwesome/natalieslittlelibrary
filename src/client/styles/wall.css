@@ -523,9 +523,9 @@ html:has(.wall[data-chips]) {
   -webkit-touch-callout: none;
 }
 
-/* While the keyboard is up (keyboard.ts) the rail is put away: the strip left between the chips row and the docked
-   tab bar is too short for 28 marks (they overlapped by 4-6px), and the short-screen thinning above reads the layout
-   viewport, which the keyboard does not shrink. */
+/* While the keyboard is up (keyboard.ts) the rail is put away with the tab bar: the strip left above the keyboard is
+   too short for 28 marks (they overlapped by 4-6px), and the short-screen thinning above reads the layout viewport,
+   which the keyboard does not shrink. */
 html[data-keyboard="open"] .alpha-rail {
   display: none;
 }
