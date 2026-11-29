@@ -27,22 +27,31 @@ export function Cover(props: { url: string | null; title: string; authors: strin
 }
 
 function CoverFor({ url, title, authors, size = "row" }: { url: string | null; title: string; authors: string[]; size?: CoverSize }) {
-  // Each attempt is the proxied route first and the stored direct URL last; the hero asks for a larger image before those.
+  // Each attempt is the proxied route first and the stored direct URL last.
   // The failed attempts so far index into the list, and running off its end gives up.
   const [failures, setFailures] = useState(0);
   const [ready, setReady] = useState(false);
-  const attempts = url ? [...new Set([...(size === "hero" ? [coverSrc(largerCover(url))] : []), coverSrc(url), url])] : [null];
-  const broken = failures >= attempts.length;
+  const attempts = url ? [...new Set([coverSrc(url), url])] : [null];
+  // The hero shows the image the wall already loaded (so a book opened from the wall has its cover at once) and loads
+  // a larger one beside it, hidden, taking it over once it has loaded. A larger image that fails is simply not used.
+  // "unused" covers both: no larger image to try (not a hero, or no larger size), or one that failed.
+  const larger = url && size === "hero" ? coverSrc(largerCover(url)) : null;
+  const [sharp, setSharp] = useState<"loading" | "shown" | "unused">(larger && larger !== attempts[0] ? "loading" : "unused");
+  const shown = sharp === "shown";
+  const broken = !shown && failures >= attempts.length;
   const state = !url ? "none" : broken ? "failed" : "loaded";
   const [width, height] = BOX[size];
-  const fail = () => setFailures((n) => n + 1);
+  // A miss on the larger image, once shown, goes back to the attempt it replaced (or the failed tile, if they had all
+  // failed); any other miss moves to the next attempt.
+  const miss = () => { if (shown) setSharp("unused"); else setFailures((n) => n + 1); };
   return (
     <div className={`cover-frame cover-${size}`} data-state={state} data-ready={ready && state === "loaded" ? "" : undefined} aria-hidden="true">
       {url && !broken ? (
         <img
-          className="cover" src={attempts[failures] ?? undefined} alt="" width={width} height={height} loading={size === "hero" ? "eager" : "lazy"} referrerPolicy="no-referrer"
-          onLoad={(e) => { if (e.currentTarget.naturalWidth <= 1) fail(); else setReady(true); }}
-          onError={fail}
+          className="cover" src={(shown ? larger : attempts[failures]) ?? undefined} alt="" width={width} height={height}
+          loading={size === "hero" ? "eager" : "lazy"} referrerPolicy="no-referrer"
+          onLoad={(e) => { if (e.currentTarget.naturalWidth <= 1) miss(); else setReady(true); }}
+          onError={miss}
         />
       ) : (
         <div className="cover-tile">
@@ -50,6 +59,13 @@ function CoverFor({ url, title, authors, size = "row" }: { url: string | null; t
           {authors[0] && <span className="cover-tile-author">{authors[0]}</span>}
           {state === "failed" && <span className="cover-tile-note">Cover didn’t load</span>}
         </div>
+      )}
+      {sharp === "loading" && (
+        <img
+          hidden src={larger ?? undefined} alt="" loading="eager" referrerPolicy="no-referrer"
+          onLoad={(e) => setSharp(e.currentTarget.naturalWidth <= 1 ? "unused" : "shown")}
+          onError={() => setSharp("unused")}
+        />
       )}
     </div>
   );
