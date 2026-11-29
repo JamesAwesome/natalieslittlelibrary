@@ -104,7 +104,8 @@ html:has(.wall[data-chips]) {
    iPhone from 375px wide (see the 399px query). Only narrower than that do the toggles scroll. */
 .wall-chips {
   position: sticky;
-  top: 0;
+  /* --vv-top is set only while the keyboard is up (keyboard.ts): it keeps the row below the address bar, not under it. */
+  top: var(--vv-top, 0px);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -520,6 +521,13 @@ html:has(.wall[data-chips]) {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* While the keyboard is up (keyboard.ts) the rail is put away: the strip left between the chips row and the docked
+   tab bar is too short for 28 marks (they overlapped by 4-6px), and the short-screen thinning above reads the layout
+   viewport, which the keyboard does not shrink. */
+html[data-keyboard="open"] .alpha-rail {
+  display: none;
 }
 
 .alpha-rail-mark {
