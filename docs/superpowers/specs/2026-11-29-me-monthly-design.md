@@ -25,10 +25,10 @@ The maintainer approved the design with approach 1.
 **Switch.** A two-button group above the chart, "Yearly" and "Monthly", with `aria-pressed` on each. It starts on Yearly. It's shown only when the chart is (owned > 0).
 
 **Monthly view.**
-- The section heading reads "Added in 2025". On either side are ‹ and › buttons labelled "Previous year" and "Next year".
+- The section heading reads "Added in 2025", a plain h2. Under the switch, one row holds the ‹ and › buttons labelled "Previous year" and "Next year" with the year's total between them.
 - The view opens on the last year of `addedByYear`. That's the current year, unless a copy's date runs past it. ‹ is disabled on the first year of `addedByYear` and › on the last.
 - Twelve bars, January to December, each with its month number (1 to 12) under it. Letters were tried first, and the maintainer found them messy. Months with no books, including those still to come this year, sit on the baseline. A month with a book or two still clears the baseline, as in the yearly chart.
-- Each year is drawn to its own busiest month. Beside the heading is the year's total ("143 books", "1 book"). It isn't shown for an empty year. (The approved sketch read "2025 · 143 books". The heading already names the year, so the total drops it.)
+- Each year is drawn to its own busiest month. In the arrows' row is the year's total ("143 books", "1 book"). It isn't shown for an empty year. (The approved sketch read "2025 · 143 books". The heading already names the year, so the total drops it.)
 - A year with no books shows "No books added in 2014." in place of the bars.
 - A visually hidden table, captioned "Books added each month in 2025", lists all twelve months by full name with their counts.
 
@@ -36,5 +36,5 @@ The maintainer approved the design with approach 1.
 
 ## Left to the builder
 
-- Markup and CSS for the switch and the arrows, using existing tokens. At 320px the twelve bars and their initials have to fit the column, each initial centred under its bar.
+- Markup and CSS for the switch and the arrows, using existing tokens. At 320px the twelve bars and their month numbers (1 to 12) have to fit the column, each number centred under its bar.
 - Whether the monthly view is a component of its own.

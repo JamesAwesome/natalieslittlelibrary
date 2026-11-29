@@ -17,11 +17,11 @@
 - For every year, the month counts sum to that year's `addedByYear` count.
 - Switch: two buttons, "Yearly" and "Monthly", `aria-pressed` true on the active one. Starts on Yearly and isn't remembered. Shown only when the chart is (owned > 0).
 - Monthly heading: "Added in {year}". Arrow buttons have the accessible names "Previous year" and "Next year". It opens on the last year of `addedByYear`. Previous is disabled on the first year, Next on the last.
-- Year total beside the heading: "{n} books" / "1 book". None for an empty year.
+- Year total: "{n} books" / "1 book", in the same row as the arrows, under the switch (the heading stays a plain h2). None for an empty year.
 - Empty year: "No books added in {year}." in place of the bars.
 - Bars: twelve, Jan–Dec, each with its month number `1`–`12` under it, `aria-hidden` (changed from initials at the maintainer's request). Each year is scaled to its own busiest month. A non-zero month gets a 2px min-height.
 - Hidden table caption: "Books added each month in {year}". Twelve rows with full English month names (January … December) and counts.
-- At 320px the twelve bars and their initials fit the column with no horizontal scroll, each initial centred under its bar.
+- At 320px the twelve bars and their month numbers fit the column with no horizontal scroll, each number centred under its bar.
 - The yearly view's heading, table and markup stay as they are ("Added each year", "Books added each year").
 
 ## Review Focus
@@ -84,7 +84,7 @@
   - the bars plus labels, the empty line, or the yearly chart;
   - the hidden table.
 
-  Twelve slots come from `addedByMonth` filtered to the chosen year. The month names come from a fixed English array, not `Intl`, so the tests and the phone agree. In `me.css`, lay the monthly bars and their initials out so each initial is centred under its bar at 320px. A shared 12-column grid, or each bar and its label in one column, both work. Style the switch as a small segmented pair with existing tokens, 44px tap targets, and a visible focus ring.
+  Twelve slots come from `addedByMonth` filtered to the chosen year. The month names come from a fixed English array, not `Intl`, so the tests and the phone agree. In `me.css`, lay the monthly bars and their month numbers out so each number is centred under its bar at 320px. A shared 12-column grid, or each bar and its label in one column, both work. Style the switch as a small segmented pair with existing tokens, 44px tap targets, and a visible focus ring.
 - [ ] **Step 4: Run** `pnpm typecheck && pnpm test:client`. Expected: PASS.
-- [ ] **Step 5: Look at it.** Run `node scripts/shoot.mjs` (or the project's preview shot command) for Me at 320px, light and dark, Monthly on `ME_FULL`. Check that the initials sit under the bars, nothing scrolls sideways, and the arrows don't wrap.
+- [ ] **Step 5: Look at it.** Run `node scripts/shoot.mjs` (or the project's preview shot command) for Me at 320px, light and dark, Monthly on `ME_FULL`. Check that the month numbers sit under the bars, nothing scrolls sideways, and the arrows don't wrap.
 - [ ] **Step 6: Commit** `feat: the growth chart switches to monthly, a year at a time`.

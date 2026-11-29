@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { MyStats } from "../../shared/types";
@@ -227,6 +227,7 @@ test("the busiest month fills the chart; an empty month is the baseline", async 
   expect(bars()[5].style.height).toBe("0.5%");
   expect(bars()[5].style.minHeight).toBe("2px");
   expect(bars()[0].style.minHeight).toBe("");
+  expect(document.querySelector(".me-chart-months .me-bars")).toHaveAttribute("aria-hidden", "true");
   expect(document.querySelector(".me-months")).toHaveAttribute("aria-hidden", "true");
   expect([...document.querySelectorAll(".me-months > *")].map((e) => e.textContent)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]);
 });
@@ -322,4 +323,12 @@ test("with two years, focus still lands on the other arrow", async () => {
   expect(screen.getByRole("button", { name: "Next year" })).toHaveFocus();
   await user.keyboard("{Enter}");
   expect(screen.getByRole("button", { name: "Previous year" })).toHaveFocus();
+});
+
+test("a tap that doesn't focus the arrow doesn't move focus to the other one", () => {
+  render(<MeStats stats={{ ...full, addedByYear: [{ year: 2025, count: 160 }, { year: 2026, count: 47 }] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Monthly" }));
+  fireEvent.click(screen.getByRole("button", { name: "Previous year" }));
+  expect(screen.getByRole("button", { name: "Previous year" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next year" })).not.toHaveFocus();
 });

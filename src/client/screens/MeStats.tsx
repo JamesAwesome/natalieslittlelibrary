@@ -161,7 +161,9 @@ function Months({ years, months, at, onStep }: { years: MyStats["addedByYear"]; 
     onStep(y);
     setNote(n > 0 ? `${y}, ${count(n, "book")}` : `No books added in ${y}`);
     // An arrow that reaches its end disables itself, which would drop focus to the page; the other one takes it once rendered.
-    handFocusTo.current = to <= 0 ? "next" : to >= last ? "prev" : null;
+    // Only when the arrow being disabled has focus: a tap on iOS doesn't focus a button, and a ring on the other arrow would be odd.
+    const from = at < to ? next.current : prev.current;
+    handFocusTo.current = from && document.activeElement === from ? (to <= 0 ? "next" : to >= last ? "prev" : null) : null;
   };
   useLayoutEffect(() => {
     (handFocusTo.current === "next" ? next : handFocusTo.current === "prev" ? prev : null)?.current?.focus();

@@ -242,7 +242,7 @@ a.me-tile .me-tile-label {
   font-variant-numeric: tabular-nums;
 }
 
-/* Twelve months share one 12-column grid with their initials, so each initial is centred under its bar at any width. */
+/* Twelve months share one 12-column grid with their month numbers, so each number is centred under its bar at any width. */
 .me-chart-months {
   width: 100%;
 }
