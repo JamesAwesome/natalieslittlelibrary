@@ -8,7 +8,11 @@ export type Loan = { copyId: string; id: number; at: number; ownerId: string | n
 
 const byCopy = (events: ReplayEvent[]): Map<string, ReplayEvent[]> => {
   const copies = new Map<string, ReplayEvent[]>();
-  for (const e of events) copies.set(e.copyId, [...(copies.get(e.copyId) ?? []), e]);
+  for (const e of events) {
+    let list = copies.get(e.copyId);
+    if (list === undefined) copies.set(e.copyId, (list = []));
+    list.push(e);
+  }
   for (const list of copies.values()) list.sort((a, b) => a.id - b.id);
   return copies;
 };

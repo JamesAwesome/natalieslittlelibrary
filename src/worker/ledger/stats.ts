@@ -3,7 +3,7 @@ import { becameOwnerAt, loansOf, summarize, type ReplayEvent } from "./loans";
 import { collectionOrder, HOLDING, inCollection, personOf } from "./shelves";
 
 type OwnedRow = {
-  id: string; book_id: string; added_at: number | null; created_at: number;
+  id: string; added_at: number | null; created_at: number;
   isbn: string | null; title: string; authors: string; cover_url: string | null;
   out_now: number; labelled: number;
 };
@@ -19,7 +19,7 @@ type EventRow = {
 
 // Each statement binds the member's id and nothing else, so the reads stay far from D1's 100-parameter cap however much
 // the member has. The four run in one batch, one transaction, so the numbers agree with each other.
-const OWNED = `select c.id, c.book_id, c.added_at, c.created_at, b.isbn, b.title, b.authors, b.cover_url,
+const OWNED = `select c.id, c.added_at, c.created_at, b.isbn, b.title, b.authors, b.cover_url,
     c.owner_id is not c.holder_member_id as out_now,
     exists (select 1 from labels where copy_id = c.id) as labelled
   from copies c join books b on b.id = c.book_id
@@ -91,12 +91,15 @@ export function createStats(db: D1Database, now: () => number) {
       for (let year = Math.min(...perYear.keys()); year <= last; year++) addedByYear.push({ year, count: perYear.get(year) ?? 0 });
     }
 
-    // Each author counts once per book, however many copies of it the member has.
+    // Each author counts once per book, however many copies of it the member has. A book is its ISBN, else its exact
+    // title and authors, as the import tells one ISBN-less book from another: each typed or imported copy with no ISBN
+    // has a books row of its own.
     const authorsByBook = new Map<string, Set<string>>();
     for (const c of owned) {
-      const names = authorsByBook.get(c.book_id) ?? new Set<string>();
+      const key = c.isbn ?? `${c.title}\u0000${c.authors}`;
+      const names = authorsByBook.get(key) ?? new Set<string>();
       for (const a of JSON.parse(c.authors) as string[]) if (a.trim() !== "") names.add(a.trim());
-      authorsByBook.set(c.book_id, names);
+      authorsByBook.set(key, names);
     }
     const books = new Map<string, number>();
     for (const names of authorsByBook.values()) for (const a of names) books.set(a, (books.get(a) ?? 0) + 1);

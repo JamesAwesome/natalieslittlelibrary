@@ -69,6 +69,22 @@ test("collections include empty ones, with counts", async () => {
   expect(mine.owned).toBe(2);
 });
 
+test("a copy with no collection_id counts in its owner's default", async () => {
+  const { ledger } = make();
+  const { copyId } = await homeCopy(ledger);
+  await addIsbn(ledger, natalie, EMMA.isbn!);
+  ok(await ledger.createCollection(natalie, "Cabin"));
+  const { collection_id: home } = (await env.DB.prepare("select collection_id from copies where id = ?").bind(copyId).first<{ collection_id: string }>())!;
+  // The rollout-era state old code left behind; put back after, so the invariant check holds.
+  await env.DB.prepare("update copies set collection_id = null where id = ?").bind(copyId).run();
+  const mine = await ledger.stats(natalie);
+  await env.DB.prepare("update copies set collection_id = ? where id = ?").bind(home, copyId).run();
+
+  expect(mine.collections.find((k) => k.id === home)).toMatchObject({ count: 2 });
+  expect(mine.collections.reduce((n, k) => n + k.count, 0)).toBe(mine.owned);
+  expect(mine.owned).toBe(2);
+});
+
 test("a loan survives a give, and the new owner doesn't inherit it", async () => {
   const { ledger } = make();
   const { copyId } = await homeCopy(ledger);
@@ -147,6 +163,29 @@ test("a removed top borrower shows as removed", async () => {
   expect(n.topLender).toEqual({ who: removedSam, loans: 1 });
 });
 
+test("a borrower known only through a placeholder linked to a removed member shows as removed", async () => {
+  const { ledger } = make();
+  const { copyId } = await homeCopy(ledger);
+  await lend(ledger, natalie, copyId, { name: "Sammy" });
+  const [sammy] = await ledger.people(natalie);
+  ok(await ledger.linkPerson(natalie, sammy.id, sam.id));
+  await env.DB.prepare("update members set removed_at = 5 where id = ?").bind(sam.id).run();
+
+  // No event names Sam but through the placeholder, so his name can only come from its link.
+  expect((await ledger.stats(natalie)).topBorrower).toEqual({
+    who: { kind: "member", person: { id: sam.id, name: "Sam", pictureUrl: null, removed: true } },
+    loans: 1,
+  });
+});
+
+test("the years run on to now with no copy added this year", async () => {
+  const { ledger } = clocked(Date.UTC(2026, 5, 1));
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Old", "2019-03-01"), row("Middle", "2021-06-01")] }));
+  expect((await ledger.stats(natalie)).addedByYear).toEqual(
+    Array.from({ length: 8 }, (_, i) => ({ year: 2019 + i, count: i === 0 || i === 2 ? 1 : 0 })),
+  );
+});
+
 test("added each year runs from the first year to now, zeros included", async () => {
   const { ledger, clock } = clocked(Date.UTC(2026, 5, 1));
   ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Old", "2019-03-01"), row("Middle", "2021-06-01")] }));
@@ -195,6 +234,17 @@ test("top authors count distinct books, need two, keep three, break ties by name
     { name: "Ann Leckie", books: 2 },
     { name: "Frank Herbert", books: 2 },
   ]);
+});
+
+test("two typed copies of one book with no ISBN count as one book", async () => {
+  const { ledger } = make();
+  for (const title of ["The Dispossessed", "The Dispossessed", "The Lathe of Heaven"]) {
+    const [code] = await mint(ledger);
+    ok(await ledger.add(natalie, { code, book: { title, authors: ["Ursula K. Le Guin"] } }));
+  }
+  const mine = await ledger.stats(natalie);
+  expect(mine.owned).toBe(3);
+  expect(mine.topAuthors).toEqual([{ name: "Ursula K. Le Guin", books: 2 }]);
 });
 
 test("a member with nothing gets zeros, empty lists and nulls", async () => {
