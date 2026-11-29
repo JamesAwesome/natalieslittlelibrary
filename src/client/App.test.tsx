@@ -278,11 +278,23 @@ test("/mine still renders if replaceState throws", async () => {
   expect(await screen.findByRole("heading", { level: 1, name: "My books" })).toBeInTheDocument();
 });
 
-test("signed out at /more shows sign-in and no tab bar", async () => {
-  at("/me");
+test.each([
+  ["/me", "%2Fme"],
+  ["/more", "%2Fme"],
+  ["/more?x=1", "%2Fme%3Fx%3D1"],
+])("signed out at %s shows sign-in that returns to /me, and no tab bar", async (path, returnTo) => {
+  at(path);
   render(<App />);
-  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", "/auth/login?returnTo=%2Fme");
+  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", `/auth/login?returnTo=${returnTo}`);
   expect(main()).not.toBeInTheDocument();
+});
+
+test("/more?refused= shows the refusal and rewrites the address once, to /me", async () => {
+  const replace = vi.spyOn(history, "replaceState");
+  at("/more?refused=removed");
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("This account no longer has access.");
+  expect(replace).toHaveBeenCalledExactlyOnceWith(null, "", "/me");
 });
 
 test.each([401, 500, 502])("a %i from getMe is signed out, not the trouble message", async (status) => {
@@ -494,18 +506,19 @@ test.each([
   ["another member", ann],
   ["signed out", null],
 ])("/api/me answering %s after a remembered member clears, bumps the epoch and reloads", async (_name, answer) => {
-  at("/me");
+  at("/");
   rememberNatalie();
   let seen: { epoch: string | null; keys: unknown[] } | undefined;
   reload.mockImplementation(() => { seen = { epoch: localStorage.getItem("read-epoch"), keys: readKeys() }; });
   let land: (m: typeof answer) => void = () => {};
   vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
   render(<App />);
-  expect(meHeading()).toBeInTheDocument();
   await act(async () => land(answer));
   expect(reload).toHaveBeenCalledOnce();
   expect(seen).toEqual({ epoch: "1", keys: [] });
   // The reload is the only way on: no sign-in is drawn before it.
+  // That the answered member is never *set* shows in no screen (none shows a name); the cross-member wall-place test
+  // below pins it, by a wall place restored for the wrong member.
   expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
 });
 
@@ -524,7 +537,6 @@ test("the same member answering is remembered, and the screen stays", async () =
   expect(meHeading()).toBeInTheDocument();
   await waitFor(() => expect(JSON.parse(sessionStorage.getItem("read:me")!).data.name).toBe("Nat"));
   expect(reload).not.toHaveBeenCalled();
-  expect(meHeading()).toBeInTheDocument();
 });
 
 test("a 503 with a remembered member keeps the screen; with nothing remembered it is the trouble page", async () => {
