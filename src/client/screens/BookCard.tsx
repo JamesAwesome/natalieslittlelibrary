@@ -34,14 +34,16 @@ function CoverFor({ url, title, authors, size = "row" }: { url: string | null; t
   const attempts = url ? [...new Set([coverSrc(url), url])] : [null];
   // The hero shows the image the wall already loaded (so a book opened from the wall has its cover at once) and loads
   // a larger one beside it, hidden, taking it over once it has loaded. A larger image that fails is simply not used.
+  // "unused" covers both: no larger image to try (not a hero, or no larger size), or one that failed.
   const larger = url && size === "hero" ? coverSrc(largerCover(url)) : null;
-  const [sharp, setSharp] = useState<"loading" | "shown" | "missed">(larger && larger !== attempts[0] ? "loading" : "missed");
+  const [sharp, setSharp] = useState<"loading" | "shown" | "unused">(larger && larger !== attempts[0] ? "loading" : "unused");
   const shown = sharp === "shown";
   const broken = !shown && failures >= attempts.length;
   const state = !url ? "none" : broken ? "failed" : "loaded";
   const [width, height] = BOX[size];
-  // A miss on the larger image, once shown, goes back to the attempts; any other miss moves to the next attempt.
-  const miss = () => { if (shown) setSharp("missed"); else setFailures((n) => n + 1); };
+  // A miss on the larger image, once shown, goes back to the attempt it replaced (or the failed tile, if they had all
+  // failed); any other miss moves to the next attempt.
+  const miss = () => { if (shown) setSharp("unused"); else setFailures((n) => n + 1); };
   return (
     <div className={`cover-frame cover-${size}`} data-state={state} data-ready={ready && state === "loaded" ? "" : undefined} aria-hidden="true">
       {url && !broken ? (
@@ -61,8 +63,8 @@ function CoverFor({ url, title, authors, size = "row" }: { url: string | null; t
       {sharp === "loading" && (
         <img
           hidden src={larger ?? undefined} alt="" loading="eager" referrerPolicy="no-referrer"
-          onLoad={(e) => setSharp(e.currentTarget.naturalWidth <= 1 ? "missed" : "shown")}
-          onError={() => setSharp("missed")}
+          onLoad={(e) => setSharp(e.currentTarget.naturalWidth <= 1 ? "unused" : "shown")}
+          onError={() => setSharp("unused")}
         />
       )}
     </div>

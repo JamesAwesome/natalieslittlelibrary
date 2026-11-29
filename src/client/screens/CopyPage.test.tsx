@@ -580,7 +580,7 @@ test("a broken cover image falls back to the placeholder", async () => {
   vi.mocked(api.getLabel).mockResolvedValue(asCopy(copyView()));
   const { container } = show();
   await screen.findByText(line("With Bob · Ann’s book"));
-  // The hero's hidden larger image fails, then the proxied stored one and the stored one direct: three failures to give up.
+  // The proxied stored image fails, then the stored one direct, then the hero's hidden larger one: three failures to give up.
   act(() => { container.querySelector("img")!.dispatchEvent(new Event("error")); });
   act(() => { container.querySelector("img")!.dispatchEvent(new Event("error")); });
   act(() => { container.querySelector("img")!.dispatchEvent(new Event("error")); });

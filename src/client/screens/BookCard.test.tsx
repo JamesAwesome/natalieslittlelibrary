@@ -78,6 +78,22 @@ test("a larger image that fails, or is a 1x1 placeholder, leaves the hero on the
   }
 });
 
+test("a larger image that fails once shown goes back to the image it replaced, or to the failed tile", () => {
+  const { container } = render(<Cover url={stored} title="T" authors={[]} size="hero" />);
+  loadWith(container.querySelector("img[hidden]")!, 500);
+  fireEvent.error(container.querySelector("img.cover")!);
+  expect(container.querySelector("img.cover")).toHaveAttribute("src", proxiedStored);
+  expect(container.querySelector("img[hidden]")).toBeNull();
+
+  const again = render(<Cover url={stored} title="T" authors={[]} size="hero" />).container;
+  fireEvent.error(again.querySelector("img.cover")!);
+  fireEvent.error(again.querySelector("img.cover")!);
+  loadWith(again.querySelector("img[hidden]")!, 500);
+  loadWith(again.querySelector("img.cover")!, 1);
+  expect(again.querySelector("img")).toBeNull();
+  expect(again.firstElementChild).toHaveAttribute("data-state", "failed");
+});
+
 test("a hero tries the proxied stored image, then the stored one direct; the larger one still rescues it", () => {
   const { container } = render(<Cover url={stored} title="T" authors={[]} size="hero" />);
   fireEvent.error(container.querySelector("img.cover")!);
@@ -158,6 +174,7 @@ test("a new url starts over: a failure does not stick, and a hero asks for the l
   expect(container.firstElementChild).toHaveAttribute("data-state", "failed");
   rerender(<Cover url={stored} title="B" authors={[]} size="hero" />);
   expect(container.firstElementChild).toHaveAttribute("data-state", "loaded");
+  expect(container.querySelector("img.cover")).toHaveAttribute("src", proxiedStored);
   expect(container.querySelector("img[hidden]")).toHaveAttribute("src", proxiedLarger);
   fireEvent.error(container.querySelector("img[hidden]")!);
   rerender(<Cover url="https://covers.openlibrary.org/b/id/999-M.jpg" title="C" authors={[]} size="hero" />);
