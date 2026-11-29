@@ -59,6 +59,16 @@ const OWNS = "copies c join books b on b.id = c.book_id where c.owner_id = ?";
 const GAVE_UP = `events e join copies c on c.id = e.copy_id join books b on b.id = c.book_id
   where e.actor_id = ? and e.type in ('given', 'approved', 'released')`;
 
+// How a row names a copy the importer has or gave up, for the skip guard and the date fill alike: by ISBN where the row
+// has one, and by exact title and authors on a book with no ISBN (one paired earlier by typing); by exact title and
+// authors alone where the row has no ISBN.
+function rowMatch(row: CleanRow): { sql: string; binds: string[] } {
+  const authors = JSON.stringify(row.authors);
+  return row.isbn !== null
+    ? { sql: "(b.isbn = ? or c.import_isbn = ? or (b.isbn is null and b.title = ? and b.authors = ?))", binds: [row.isbn, row.isbn, row.title, authors] }
+    : { sql: "b.title = ? and b.authors = ?", binds: [row.title, authors] };
+}
+
 // A missing or junk addedOn (an older client sends none) is null and never rejects the chunk.
 function cleanRows(rows: unknown, nowMs: number): CleanRow[] | null {
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_BATCH) return null;
@@ -164,10 +174,7 @@ export function createUnlabelled(
     // has none. These go first, for every row, so a copy a row is about to add is never also "filled".
     for (const row of rows) {
       if (row.addedOn === null) continue;
-      const match =
-        row.isbn !== null
-          ? { sql: "(b.isbn = ? or c.import_isbn = ? or (b.isbn is null and b.title = ? and b.authors = ?))", binds: [row.isbn, row.isbn, row.title, JSON.stringify(row.authors)] }
-          : { sql: "b.title = ? and b.authors = ?", binds: [row.title, JSON.stringify(row.authors)] };
+      const match = rowMatch(row);
       fillAt.push(statements.length);
       statements.push(
         db
@@ -179,10 +186,7 @@ export function createUnlabelled(
       const authorsJson = JSON.stringify(row.authors);
       // Skip a row the importer already has or gave up: by ISBN where the row has one, and by exact title and authors on a
       // book with no ISBN (one paired earlier by typing); by exact title and authors alone where the row has no ISBN.
-      const match =
-        row.isbn !== null
-          ? { sql: "(b.isbn = ? or c.import_isbn = ? or (b.isbn is null and b.title = ? and b.authors = ?))", binds: [row.isbn, row.isbn, row.title, authorsJson] }
-          : { sql: "b.title = ? and b.authors = ?", binds: [row.title, authorsJson] };
+      const match = rowMatch(row);
       const owned = {
         sql: `not exists (select 1 from ${OWNS} and ${match.sql}) and not exists (select 1 from ${GAVE_UP} and ${match.sql})`,
         binds: [owner.id, ...match.binds, owner.id, ...match.binds],

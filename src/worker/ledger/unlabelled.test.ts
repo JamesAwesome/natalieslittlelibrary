@@ -641,3 +641,26 @@ test("a junk addedOn is dropped and the row imports", async () => {
   expect(ok(await importRows(ledger, dated("Alpha", "2024-02-30"), junk))).toMatchObject({ added: 2 });
   expect(await addedAts()).toEqual([null, null]);
 });
+
+test("a removed importer's dated re-import fills nothing and is refused", async () => {
+  const { ledger } = make({ now: NOW });
+  ok(await importRows(ledger, dated("Alpha", null)));
+  await env.DB.prepare("update members set removed_at = 5 where id = ?").bind(natalie.id).run();
+  expect(await importRows(ledger, dated("Alpha", "2019-01-01"))).toEqual({ rejected: "not-allowed" });
+  expect(await addedAts()).toEqual([null]);
+});
+
+test("a re-import fills a copy whose ISBN only the copy holds, even under a changed title", async () => {
+  const { ledger } = make({ now: NOW });
+  ok(await importRows(ledger, dated("Left Behind", null, MISSED)));
+  expect(ok(await importRows(ledger, dated("Left Behind (2nd ed.)", "2019-01-01", MISSED)))).toEqual({ added: 0, skipped: 1, dated: 1 });
+  expect(await addedAts()).toEqual([Date.UTC(2019, 0, 1, 12)]);
+});
+
+test("a re-import with an ISBN fills a copy paired by typing, by exact title and authors", async () => {
+  const { ledger } = make({ now: NOW });
+  const [code] = await mint(ledger);
+  ok(await ledger.add(natalie, { code, book: { title: "Typed", authors: ["A. Author"] } }));
+  expect(ok(await importRows(ledger, dated("Typed", "2019-01-01", MISSED)))).toEqual({ added: 0, skipped: 1, dated: 1 });
+  expect(await addedAts()).toEqual([Date.UTC(2019, 0, 1, 12)]);
+});
