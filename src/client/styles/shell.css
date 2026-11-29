@@ -89,26 +89,12 @@
   fill: currentColor;
 }
 
-/* While the phone's keyboard is up (keyboard.ts), the bar docks to the bottom of what is on screen, not of the layout
-   viewport, which leaves it floating with the page showing between it and the keyboard. Paper fills the strip below
-   it down past the keyboard, where iOS's accessory bar would otherwise show the page. The home-indicator inset is
-   under the keyboard then, so it is dropped. */
+/* While the phone's keyboard is up (keyboard.ts) the bar is put away, as a native keyboard covers an app's tab bar.
+   Left fixed, it sits at the layout viewport's bottom and floats with the page showing between it and the keyboard;
+   docked to the visible bottom from script, it lagged behind a fast scroll and showed the page through again (v0.14.1).
+   The page keeps the bar's room (padding and scroll-padding above), so nothing jumps when the keyboard comes up. */
 html[data-keyboard="open"] .tab-bar {
-  top: calc(var(--vv-top) + var(--vv-height));
-  bottom: auto;
-  transform: translateY(-100%);
-  padding-bottom: 0;
-}
-
-html[data-keyboard="open"] .tab-bar::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: 100vh;
-  background: var(--color-paper);
-  pointer-events: none;
+  display: none;
 }
 
 /* Keyboard focus and scrolled-to targets must land above the fixed bar, not behind it. */
