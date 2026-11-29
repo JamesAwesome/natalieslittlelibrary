@@ -19,6 +19,8 @@ test.each([
   ["/members/", { name: "members" }],
   ["/people", { name: "people" }],
   ["/people/", { name: "people" }],
+  ["/me", { name: "me" }],
+  ["/me/", { name: "me" }],
   ["/more", { name: "more" }],
   ["/more/", { name: "more" }],
   ["/import", { name: "import" }],

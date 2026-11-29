@@ -2,13 +2,14 @@ import { LABEL_ALPHABET, LABEL_LENGTH, parseLabelLink } from "../../shared/label
 import { cleanBookFacts } from "../../shared/bookFacts";
 import { toIsbn13 } from "../../shared/isbn";
 import { cleanPersonName } from "../../shared/name";
-import type { BookInfo, Candidates, CollectionSummary, CopyView, Holder, ImportResult, ImportRow, Shelf, ShelfItem, HistoryEntry, LabelView, LendTo, Member, Person, Rejection, PersonSummary, RequestItem, SheetSummary } from "../../shared/types";
+import type { BookInfo, Candidates, CollectionSummary, CopyView, Holder, ImportResult, ImportRow, Shelf, ShelfItem, HistoryEntry, LabelView, LendTo, Member, MyStats, Person, Rejection, PersonSummary, RequestItem, SheetSummary } from "../../shared/types";
 import { ACTIVE, createCollectionWrites, DEFAULT_OF, ensureDefault } from "./collections";
 import { CLEAR_REMOVED_ASKER, stateColumns, stateGuard, stateOf, type StateColumns } from "./copyState";
 import { availableActions, decide, type Change, type Target } from "./rules";
 import { createPeople } from "./people";
 import { createRelabel } from "./relabel";
 import { createSheetReads } from "./sheets";
+import { createStats } from "./stats";
 import { createShelfReads, holderOf, inCollection, personOf, type HolderColumns } from "./shelves";
 import { BLANK, cleanText, createUnlabelled, MAX_AUTHOR, MAX_AUTHORS, MAX_TITLE } from "./unlabelled";
 
@@ -66,6 +67,7 @@ export interface Ledger {
   linkPerson(member: Member, personId: string, memberId: string): Promise<PersonSummary | Rejection>;
   requests(member: Member): Promise<RequestItem[]>; // open requests on copies the member owns, newest first
   candidates(owner: Member, query: { isbn?: string; title?: string }): Promise<Candidates | Rejection>; // never a label code
+  stats(member: Member): Promise<MyStats>; // the Me tab's numbers, from the member's copies and their whole histories
 }
 
 export type LedgerDeps = {
@@ -621,5 +623,5 @@ export function createLedger(deps: LedgerDeps): Ledger {
   }
 
   const { importCopies, labelCopy, candidates } = unlabelled;
-  return { mintLabels, add, view, act, viewCopy, moveCopy, importCopies, labelCopy, candidates, ...createShelfReads(db), ...createSheetReads(db, deps.siteUrl), ...createRelabel(db, now, renderWithCode), ...createPeople(db, now), ...createCollectionWrites(db, now) };
+  return { mintLabels, add, view, act, viewCopy, moveCopy, importCopies, labelCopy, candidates, ...createShelfReads(db), ...createSheetReads(db, deps.siteUrl), ...createRelabel(db, now, renderWithCode), ...createPeople(db, now), ...createCollectionWrites(db, now), ...createStats(db, now) };
 }

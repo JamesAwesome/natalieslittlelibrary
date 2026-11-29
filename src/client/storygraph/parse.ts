@@ -5,6 +5,8 @@ import { parseCsv } from "./csv";
 
 // StoryGraph's column names, in one place. If an export's header differs, this is the only thing to correct.
 export const COLUMNS = { title: "Title", authors: "Authors", isbn: "ISBN/UID", format: "Format", owned: "Owned?" } as const;
+// Optional: older exports may lack it, so it is not in COLUMNS and never counts as a missing header.
+const DATE_ADDED = "Date Added";
 // What the Owned? column holds for a book she owns (compared trimmed, case-insensitive).
 export const OWNED_VALUE = "yes";
 
@@ -13,6 +15,18 @@ export type ParseResult =
   | { ok: false; missing: string[] };
 
 const norm = (s: string) => s.trim().toLowerCase();
+
+// YYYY/MM/DD or YYYY-MM-DD to YYYY-MM-DD, when it is a real calendar date. Whether it is a sensible one is the Worker's call.
+export function parseDateAdded(cell: string): string | null {
+  const m = /^(\d{4})[/-](\d{2})[/-](\d{2})$/.exec(cell.trim());
+  if (m === null) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  // Date.UTC maps years 0-99 to 1900s, so setUTCFullYear keeps the year as written.
+  t.setUTCFullYear(y);
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  return `${m[1]}-${m[2]}-${m[3]}`;
+}
 
 export function parseExport(text: string): ParseResult {
   const records = parseCsv(text);
@@ -25,6 +39,7 @@ export function parseExport(text: string): ParseResult {
     if (i === -1) missing.push(COLUMNS[key]);
   }
   if (missing.length > 0) return { ok: false, missing };
+  const addedAt = header.indexOf(norm(DATE_ADDED));
 
   const rows: ImportRow[] = [];
   const skipped = { notOwned: 0, notPhysical: 0, noTitle: 0 };
@@ -45,8 +60,9 @@ export function parseExport(text: string): ParseResult {
       skipped.noTitle++;
       continue;
     }
-    // Built from three named fields only: nothing else in the record can reach a request.
-    rows.push({ title: facts.title, authors: facts.authors, isbn: toIsbn13(cell("isbn")) });
+    // Built from four named fields only: nothing else in the record can reach a request.
+    const addedOn = addedAt === -1 ? null : parseDateAdded(rec[addedAt] ?? "");
+    rows.push({ title: facts.title, authors: facts.authors, isbn: toIsbn13(cell("isbn")), addedOn });
   }
   return { ok: true, rows, skipped };
 }

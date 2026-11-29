@@ -89,14 +89,14 @@ test("import, see the shelf, scan to label, lend, and come home to the same coll
     ];
     const first = await send("POST", "/api/imports", natalie.cookie, { collectionId: beach.id, rows });
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ added: 3, skipped: 0 } satisfies ImportResult);
+    expect(await first.json()).toEqual({ added: 3, skipped: 0, dated: 0 } satisfies ImportResult);
 
     const shelf = (await (await send("GET", `/api/collections/${beach.id}`, natalie.cookie)).json()) as Shelf;
     expect(shelf.items).toHaveLength(3);
     expect(shelf.items.every((i) => i.labelled === false)).toBe(true);
 
     const again = await send("POST", "/api/imports", natalie.cookie, { collectionId: beach.id, rows });
-    expect(await again.json()).toEqual({ added: 0, skipped: 3 } satisfies ImportResult);
+    expect(await again.json()).toEqual({ added: 0, skipped: 3, dated: 0 } satisfies ImportResult);
 
     const copies = async () => (await env.DB.prepare("select count(*) as n from copies").first<{ n: number }>())!.n;
     expect(await copies()).toBe(3);

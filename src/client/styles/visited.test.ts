@@ -5,7 +5,9 @@ import { expect, test } from "vitest";
 // specificity 0,2,1, which beats these rules unless they name :visited themselves.
 test.each([
   ["shell.css", /\.tab-bar \.tab:visited/],
-  ["more.css", /\.more-list a:visited/],
+  ["me.css", /\.me-tools a:visited/],
+  ["me.css", /\.me-tiles a\.me-tile:visited/],
+  ["me.css", /\.me-stats \.me-travelled:visited/],
   ["wall.css", /\.wall a\.wall-link:visited/],
   ["wall.css", /\.wall-menu a\.wall-menu-item:visited/],
   ["book.css", /\.copy-page \.book-row:visited/],

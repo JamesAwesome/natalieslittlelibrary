@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   ApiError, adoptCopy, addCopy, approveRequest, declineRequest, giveCopy, lendCopy, linkPerson, listPeople, listRequests, releaseCopy,
-  renamePerson, requestCopy, withdrawRequest, claim, createCollection, deleteCollection, getCandidates, getCopy, getHolding, getLabel, getMe, getShelf,
+  renamePerson, requestCopy, withdrawRequest, claim, createCollection, deleteCollection, getCandidates, getCopy, getHolding, getLabel, getMe, getMyStats, getShelf,
   importRows, labelCopy, listMembers, listSheets, logout, lookupBook, makeDefault, memberCollections, mintLabels, moveCopy, myCollections,
   renameCollection, returnCopy, sheetLabels,
 } from "./api";
@@ -165,8 +165,8 @@ test.each<[string, () => Promise<unknown>, string, string, unknown]>([
   ["getCopy", () => getCopy("c1"), "/api/copies/c1", "GET", undefined],
   ["moveCopy", () => moveCopy("c1", "k1"), "/api/copies/c1/move", "POST", { collectionId: "k1" }],
   ["labelCopy", () => labelCopy("c1", "T7K2Q9XZMB"), "/api/copies/c1/label", "POST", { code: "T7K2Q9XZMB" }],
-  ["importRows null", () => importRows(null, [{ title: "Dune", authors: ["Frank Herbert"], isbn: null }]), "/api/imports", "POST",
-    { collectionId: null, rows: [{ title: "Dune", authors: ["Frank Herbert"], isbn: null }] }],
+  ["importRows null", () => importRows(null, [{ title: "Dune", authors: ["Frank Herbert"], isbn: null, addedOn: null }]), "/api/imports", "POST",
+    { collectionId: null, rows: [{ title: "Dune", authors: ["Frank Herbert"], isbn: null, addedOn: null }] }],
   ["importRows id", () => importRows("k1", []), "/api/imports", "POST", { collectionId: "k1", rows: [] }],
 ])("%s", async (_name, run, url, method, body) => {
   const f = stubFetch(async () => json({}));
@@ -180,12 +180,12 @@ test("an imported StoryGraph row travels as title, authors and isbn under collec
   const { parseExport } = await import("./storygraph");
   const parsed = parseExport(FIXTURE);
   if (!parsed.ok) throw new Error("fixture");
-  const f = stubFetch(async () => json({ added: 0, skipped: 0 }));
+  const f = stubFetch(async () => json({ added: 0, skipped: 0, dated: 0 }));
   await importRows("k1", parsed.rows);
   const raw = String((f.mock.calls[0][1] as RequestInit).body);
   const body = JSON.parse(raw) as { collectionId: string; rows: Record<string, unknown>[] };
   expect(Object.keys(body).sort()).toEqual(["collectionId", "rows"]);
-  for (const r of body.rows) expect(Object.keys(r).sort()).toEqual(["authors", "isbn", "title"]);
+  for (const r of body.rows) expect(Object.keys(r).sort()).toEqual(["addedOn", "authors", "isbn", "title"]);
   for (const s of [REVIEW_SENTINEL, RATING, DATE_READ, "Translator"]) expect(raw).not.toContain(s);
 });
 
@@ -296,4 +296,33 @@ test("logout bumps the epoch before its request", async () => {
   await logout();
   expect(epoch).toBe("1");
   expect(entry).toBeNull();
+});
+
+test("getMyStats reads /api/me/stats and clears its timer once answered", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = stubFetch(async () => json({ owned: 0 }));
+    expect(await getMyStats()).toEqual({ owned: 0 });
+    expect(f.mock.calls[0][0]).toBe("/api/me/stats");
+    expect(f.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("getMyStats gives up after 10 seconds with a timeout, not an ApiError", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("fetch", vi.fn((_path: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+    })));
+    const read = getMyStats();
+    const settled = expect(read).rejects.toMatchObject({ name: "TimeoutError" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settled;
+    await expect(read).rejects.not.toBeInstanceOf(ApiError);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -235,6 +235,8 @@ app.get("/api/members/:id/collections", member(async (c) => ownedByActive(c, awa
 
 app.get("/api/holding", member(async (c, who) => c.json({ items: await c.var.services.ledger.holding(who) })));
 
+app.get("/api/me/stats", member(async (c, who) => c.json(await c.var.services.ledger.stats(who))));
+
 // Registered before /api/copies/:id, which would take "candidates" for an id.
 app.get("/api/copies/candidates", member(async (c, who) =>
   answer(c, await c.var.services.ledger.candidates(who, { isbn: c.req.query("isbn"), title: c.req.query("title") }))));

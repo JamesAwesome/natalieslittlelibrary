@@ -9,7 +9,7 @@
   border-top: 1px solid var(--color-rule);
 }
 
-/* Rows read like the More list: ink, never underlined, never the visited colour. */
+/* Rows read like the Me tools list: ink, never underlined, never the visited colour. */
 .shelf-page .friend-row,
 .shelf-page .friend-row:visited {
   display: flex;

@@ -66,15 +66,24 @@ export function savePlace(key: string, place: WallPlace): void {
   }
 }
 
+/** Where the Me tab's "lent out now" tile goes: the wall, filtered to Out, as a look that leaves the saved place alone. */
+export const OUT_PEEK_HREF = "/?out";
+
+/**
+ * With a `peek`, the filter starts as it and the page starts at the top: nothing is restored and nothing is saved
+ * (on a change, an unmount or pagehide), so the place the member left on the wall is there for the next plain visit.
+ */
 export function useWallPlace(
   key: string,
   ready: boolean,
   collectionIds: string[],
+  peek?: WallFilter,
 ): [WallFilter, (f: WallFilter) => void] {
-  const [saved] = useState(() => loadPlace(key));
+  const [peeking] = useState(peek !== undefined);
+  const [saved] = useState(() => (peek ? null : loadPlace(key)));
   const droppedAtInit = useRef(false);
   const [filter, setFilterState] = useState<WallFilter>(() => {
-    const f = saved?.filter ?? ALL;
+    const f = peek ?? saved?.filter ?? ALL;
     // Until the list is known, hold the collection; the ready effect settles it.
     if (f.collectionId !== null && collectionIds.length > 0 && !collectionIds.includes(f.collectionId)) {
       droppedAtInit.current = true;
@@ -128,7 +137,7 @@ export function useWallPlace(
   useEffect(() => {
     const save = () => {
       // Before the wall has rendered, scrollY is 0 and would clobber the real place.
-      if (!everReady.current) return;
+      if (!everReady.current || peeking) return;
       const place: WallPlace = { filter: latest.current.filter, scrollY: lastScroll.current };
       // On pagehide and hidden the wall is still on the page; on unmount it is gone, so the last measure stands.
       const top = anchorTop();

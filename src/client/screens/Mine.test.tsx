@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
+import type { ShelfItem } from "../../shared/types";
 import * as api from "../api";
 import { wallKey } from "../wall/memory";
 import { clearCount, remember } from "../readMemory";
@@ -100,6 +101,35 @@ test("coming back restores the chips and scroll once the wall, requests and all,
   expect(screen.getByRole("button", { name: "Collection: Beach house" })).toBeInTheDocument();
   expect(covers()).toEqual(["/copies/c"]);
   scrollTo.mockRestore();
+});
+
+test.each(["/?out", "/?out="])("%s shows every lent-out book, whatever place was saved", async (url) => {
+  const lent = (copyId: string, holder: ShelfItem["holder"]) => item({ copyId, home: false, holder });
+  const items = [
+    item({ copyId: "a" }), item({ copyId: "b" }),
+    lent("c", { kind: "member", person: ann }), lent("d", { kind: "member", person: ann }),
+    lent("e", { kind: "person", id: "p1", name: "Sam" }),
+  ];
+  vi.mocked(api.listRequests).mockResolvedValue({ requests: [] });
+  vi.mocked(api.myCollections).mockResolvedValue({ owner: { id: "1", name: "Natalie", pictureUrl: null }, collections: [home, beach] });
+  vi.mocked(api.getShelf).mockImplementation(async (id) =>
+    id === "k1" ? shelfOf(home, items.slice(0, 2)) : shelfOf(beach, items.slice(2)));
+  const savedPlace = JSON.stringify({ filter: { status: "home", collectionId: "k2", q: "zzz" }, scrollY: 300 });
+  sessionStorage.setItem(wallKey(me), savedPlace);
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  window.history.replaceState(null, "", url);
+  try {
+    const { unmount } = show();
+    await screen.findByRole("link", book("c"));
+    expect(covers()).toEqual(["/copies/c", "/copies/d", "/copies/e"]);
+    expect(screen.getByRole("button", { name: "Lent out" })).toHaveAttribute("aria-pressed", "true");
+    expect(scrollTo).not.toHaveBeenCalled();
+    unmount();
+    expect(sessionStorage.getItem(wallKey(me))).toBe(savedPlace);
+  } finally {
+    window.history.replaceState(null, "", "/");
+    scrollTo.mockRestore();
+  }
 });
 
 test("a return visit draws the remembered wall with no skeleton", () => {

@@ -115,6 +115,8 @@ export const copies = sqliteTable(
     // An open request to keep the copy: both set or both null.
     requestedBy: text("requested_by").references(() => members.id),
     requestedAt: integer("requested_at"),
+    // A StoryGraph Date Added, at 12:00 UTC on that day. Only the import writes it; nullable for good.
+    addedAt: integer("added_at"),
   },
   (t) => [
     primaryKey({ columns: [t.id] }),

@@ -25,16 +25,10 @@ const icons: Record<Tab, ReactNode> = {
       <path d="M17.5 14.2c2 .6 3.2 2.3 3.2 4.8" />
     </>
   ),
-  more: (
-    <>
-      <circle className="fill" cx="5.5" cy="12" r="1.7" />
-      <circle className="fill" cx="12" cy="12" r="1.7" />
-      <circle className="fill" cx="18.5" cy="12" r="1.7" />
-    </>
-  ),
+  me: <path className="fill" d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
 };
 
-const order: [Tab, string][] = [["books", "Books"], ["holding", "Holding"], ["pair", "Pair"], ["friends", "Friends"], ["more", "More"]];
+const order: [Tab, string][] = [["books", "Books"], ["holding", "Holding"], ["pair", "Pair"], ["friends", "Friends"], ["me", "Me"]];
 
 // Tapping the tab you're on, on that tab's own page, scrolls to the top instead of reloading.
 function scrollToTop(tab: Tab, active: Tab | null, e: MouseEvent<HTMLAnchorElement>) {

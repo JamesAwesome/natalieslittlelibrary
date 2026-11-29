@@ -84,6 +84,7 @@ const expectedShape: Record<
       ["holder_person_id", "TEXT", 0, 0],
       ["requested_by", "TEXT", 0, 0],
       ["requested_at", "INTEGER", 0, 0],
+      ["added_at", "INTEGER", 0, 0],
     ],
     foreignKeys: [
       ["book_id", "books", "id", "NO ACTION", "NO ACTION"],
@@ -693,6 +694,7 @@ const EVERY_NEW_ROUTE: [string, string][] = [
   ["GET", "/api/members"],
   ["GET", "/api/members/x/collections"],
   ["GET", "/api/holding"],
+  ["GET", "/api/me/stats"],
   ["GET", "/api/copies/candidates?isbn=9780306406157"],
   ["GET", "/api/copies/x"],
   ["POST", "/api/copies/x/move"],
@@ -747,7 +749,7 @@ test("a name clash is 409 name-taken", async () => {
 async function writeFixture() {
   const nat = await signInAs(env.DB, natalie);
   const json = async <T>(res: Response) => (await res.json()) as T;
-  await send("POST", "/api/imports", nat.cookie, { rows: [{ title: "Loose", authors: ["L"], isbn: null }] }); // makes the default
+  await send("POST", "/api/imports", nat.cookie, { rows: [{ title: "Loose", authors: ["L"], isbn: null, addedOn: null }] }); // makes the default
   const spare = await json<{ id: string }>(await send("POST", "/api/collections", nat.cookie, { name: "Spare" })); // empty, not default
   const { labels } = await json<{ labels: { code: string }[] }>(await send("POST", "/api/labels", nat.cookie, { count: 4 }));
   const [labelled, forLoose, forNew, forHome] = labels.map((l) => l.code);
@@ -769,7 +771,7 @@ const WRITES: Write[] = [
   ["POST /api/copies/:id/label", (f) => ({ method: "POST", path: `/api/copies/${f.loose}/label`, body: { code: f.codes.forLoose } })],
   ["POST /api/copies/:id/relabel", (f) => ({ method: "POST", path: `/api/copies/${f.home}/relabel`, body: { code: f.codes.forHome, replacing: f.codes.labelled } })],
   ["POST /api/copies", (f) => ({ method: "POST", path: "/api/copies", body: { code: f.codes.forNew, title: "Another", authors: ["A"], collectionId: f.spare } })],
-  ["POST /api/imports", (f) => ({ method: "POST", path: "/api/imports", body: { collectionId: f.spare, rows: [{ title: "Imported", authors: [], isbn: null }] } })],
+  ["POST /api/imports", (f) => ({ method: "POST", path: "/api/imports", body: { collectionId: f.spare, rows: [{ title: "Imported", authors: [], isbn: null, addedOn: null }] } })],
   ["POST /api/copies/:id/lend", (f) => ({ method: "POST", path: `/api/copies/${f.home}/lend`, body: { to: { name: "Sarah" } } })],
   ["POST /api/copies/:id/release", (f) => ({ method: "POST", path: `/api/copies/${f.home}/release` })],
 ];
@@ -1045,7 +1047,7 @@ test("a member id that is not a member is 404", async () => {
 
 test("an import body over 16 KB is 400; 21 rows is 400; a collectionId that is not a string or null is 400", async () => {
   const { cookie } = await signInAs(env.DB, natalie);
-  const row = { title: "T", authors: [], isbn: null };
+  const row = { title: "T", authors: [], isbn: null, addedOn: null };
   const over = await send("POST", "/api/imports", cookie, { rows: [{ ...row, title: "x".repeat(16 * 1024) }] });
   expect(over.status).toBe(400);
   expect(await over.json()).toEqual({ rejected: "invalid" });
@@ -1055,7 +1057,7 @@ test("an import body over 16 KB is 400; 21 rows is 400; a collectionId that is n
   expect(twenty.status).toBe(200);
   const ok = await send("POST", "/api/imports", cookie, { rows: [row] });
   expect(ok.status).toBe(200);
-  expect(await ok.json()).toEqual({ added: 1, skipped: 0 });
+  expect(await ok.json()).toEqual({ added: 1, skipped: 0, dated: 0 });
   for (const collectionId of [5, true, {}, []]) {
     expect((await send("POST", "/api/imports", cookie, { collectionId, rows: [row] })).status).toBe(400);
   }
@@ -1078,7 +1080,7 @@ test("an import chunk of 12000 bytes (20 rows, 32-char id) is accepted, and a bo
   expect(bytes(body)).toBeGreaterThan(11900);
   const fits = await call("/api/imports", { method: "POST", headers: { cookie }, body });
   expect(fits.status).toBe(200);
-  expect(await fits.json()).toEqual({ added: 20, skipped: 0 });
+  expect(await fits.json()).toEqual({ added: 20, skipped: 0, dated: 0 });
   const tooBig = sized(200, 4); // valid rows, so only the body bound can refuse it
   expect(bytes(tooBig)).toBeGreaterThan(16 * 1024);
   expect((await call("/api/imports", { method: "POST", headers: { cookie }, body: tooBig })).status).toBe(400);
@@ -1097,17 +1099,17 @@ test("an import whose lookup is unavailable is 503 and writes nothing", async ()
   }
 });
 
-test("no collections, shelf, holding, candidates, or copy-by-id answer contains a label code or an @, but the owner's ownerCode", async () => {
+test("no collections, shelf, holding, stats, candidates, or copy-by-id answer contains a label code or an @, but the owner's ownerCode", async () => {
   const nat = await signInAs(env.DB, natalie);
   const s = await signInAs(env.DB, sam);
   const { labels } = (await (await send("POST", "/api/labels", nat.cookie, { count: 2 })).json()) as { labels: { code: string }[] };
   const [code, spare] = labels.map((l) => l.code);
   const added = (await (await send("POST", "/api/copies", nat.cookie, { code, title: "The Hobbit", authors: ["Tolkien"] })).json()) as { copyId: string };
-  await send("POST", "/api/imports", nat.cookie, { rows: [{ title: "Unlabelled", authors: ["U"], isbn: null }] });
+  await send("POST", "/api/imports", nat.cookie, { rows: [{ title: "Unlabelled", authors: ["U"], isbn: null, addedOn: null }] });
   await send("POST", `/api/labels/${code}/claim`, s.cookie);
   const mine = (await (await get("/api/collections/mine", nat.cookie)).json()) as { collections: { id: string }[] };
   const paths = [
-    "/api/collections/mine", `/api/collections/${mine.collections[0].id}`, "/api/holding", "/api/members",
+    "/api/collections/mine", `/api/collections/${mine.collections[0].id}`, "/api/holding", "/api/me/stats", "/api/members",
     `/api/members/${nat.member.id}/collections`, `/api/copies/${added.copyId}`, "/api/copies/candidates?title=Unlabelled",
   ];
   const copyById = `/api/copies/${added.copyId}`;
@@ -1127,6 +1129,23 @@ test("no collections, shelf, holding, candidates, or copy-by-id answer contains 
       expect(text, path).not.toContain("@");
     }
   }
+});
+
+test("GET /api/me/stats answers the signed-in member's numbers", async () => {
+  const nat = await signInAs(env.DB, natalie);
+  const s = await signInAs(env.DB, sam);
+  const { labels } = (await (await send("POST", "/api/labels", nat.cookie, { count: 1 })).json()) as { labels: { code: string }[] };
+  await send("POST", "/api/copies", nat.cookie, { code: labels[0].code, title: "The Hobbit", authors: ["Tolkien"] });
+  await send("POST", `/api/labels/${labels[0].code}/claim`, s.cookie);
+  const res = await get("/api/me/stats", nat.cookie);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({
+    owned: 1, outNow: 1, holdingNow: 0, lentAllTime: 1, borrowedAllTime: 0, lentTo: 1, labelled: 1, topAuthors: [], topLender: null,
+    collections: [{ name: expect.any(String), count: 1 }],
+    topBorrower: { who: { kind: "member", person: { id: s.member.id, name: s.member.name } }, loans: 1 },
+    mostTravelled: { book: { title: "The Hobbit", authors: ["Tolkien"] }, loans: 1 },
+  });
+  expect(((await (await get("/api/me/stats", s.cookie)).json()) as { holdingNow: number; borrowedAllTime: number })).toMatchObject({ holdingNow: 1, borrowedAllTime: 1 });
 });
 
 test("candidates needs an isbn or a title, and a copy id that cannot exist is 404", async () => {

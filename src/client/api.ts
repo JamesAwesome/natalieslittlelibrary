@@ -8,6 +8,7 @@ import type {
   LabelView,
   LendTo,
   Member,
+  MyStats,
   Person,
   PersonSummary,
   RejectionReason,
@@ -45,7 +46,7 @@ async function send<T>(path: string, method: string, body?: unknown, signal?: Ab
   const res = await fetch(
     path,
     method === "GET"
-      ? undefined
+      ? signal === undefined ? undefined : { signal }
       : {
           method,
           ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
@@ -120,6 +121,18 @@ export const listMembers = () => call<{ members: Person[] }>("/api/members");
 export const memberCollections = (memberId: string) =>
   call<{ owner: Person; collections: CollectionSummary[] }>(`/api/members/${id(memberId)}/collections`);
 export const getHolding = () => call<{ items: ShelfItem[] }>("/api/holding");
+// A read that hangs fails after this long rather than waiting for ever, so the screen can show its retry.
+export const READ_TIMEOUT_MS = 10_000;
+async function readWithin<T>(path: string): Promise<T> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new DOMException("The read timed out.", "TimeoutError")), READ_TIMEOUT_MS);
+  try {
+    return await call<T>(path, "GET", undefined, ctl.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+export const getMyStats = () => readWithin<MyStats>("/api/me/stats");
 export const getCandidates = (q: { isbn?: string; title?: string }) => {
   const params = new URLSearchParams();
   if (q.isbn !== undefined) params.set("isbn", q.isbn);

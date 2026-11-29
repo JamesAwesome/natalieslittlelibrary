@@ -67,7 +67,7 @@ test("only the owner may replace; a removed owner may not", async () => {
 
 test("an unlabelled copy cannot be replaced", async () => {
   const { ledger } = make();
-  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [{ title: "Loose", authors: [], isbn: null }] }));
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [{ title: "Loose", authors: [], isbn: null, addedOn: null }] }));
   const copyId = (await env.DB.prepare("select id from copies").first<{ id: string }>())!.id;
   const [fresh, other] = await mint(ledger, 2);
   expect(await ledger.replaceLabel(natalie, copyId, { code: fresh, replacing: other })).toEqual({ rejected: "not-allowed" });
@@ -178,7 +178,7 @@ test("ownerCode is the live code for the owner on any view, and null for anyone 
   expect(pub.kind).toBe("public");
   expect("ownerCode" in pub).toBe(false);
   // An unlabelled copy has no code for anyone.
-  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [{ title: "Loose", authors: [], isbn: null }] }));
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [{ title: "Loose", authors: [], isbn: null, addedOn: null }] }));
   const loose = (await env.DB.prepare("select id from copies where id <> ?").bind(copyId).first<{ id: string }>())!.id;
   expect(ok(await ledger.viewCopy(loose, natalie)).ownerCode).toBeNull();
 });

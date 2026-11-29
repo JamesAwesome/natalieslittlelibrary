@@ -20,6 +20,9 @@ export const SHELF_SELECT = `select c.id as copy_id, b.isbn, b.title, b.authors,
   left join people hp on hp.id = c.holder_person_id
   left join collections k on ${inCollection("c", "k")}`;
 
+// Copy `c` is held by the member (bound twice) and owned by someone else or no one: the holding list, and its count.
+export const HOLDING = "c.holder_member_id = ? and (c.owner_id is null or c.owner_id <> ?)";
+
 // A member as shown: a removed member (removed_at set) carries `removed: true`, and no other key says otherwise.
 export function personOf(id: string, name: string, pictureUrl: string | null, removedAt: number | null): Person {
   return removedAt === null ? { id, name, pictureUrl } : { id, name, pictureUrl, removed: true };
@@ -79,6 +82,10 @@ export function shelfItem(r: ShelfRow): ShelfItem {
 // One collator for every sort: building one per comparison costs milliseconds on a long shelf.
 const COLLATOR = new Intl.Collator(undefined, { sensitivity: "base" });
 
+// A member's collections in the order every list shows them: the default first, then by name.
+export const collectionOrder = (a: { isDefault: boolean; name: string }, b: { isDefault: boolean; name: string }) =>
+  Number(b.isDefault) - Number(a.isDefault) || COLLATOR.compare(a.name, b.name);
+
 const byTitle = (a: ShelfItem, b: ShelfItem) =>
   COLLATOR.compare(a.book.title, b.book.title) || (a.copyId < b.copyId ? -1 : 1);
 
@@ -108,7 +115,7 @@ export function createShelfReads(db: D1Database) {
     if (!row) return { rejected: "not-found" };
     const collections = (ks.results as SummaryRow[])
       .map((r): CollectionSummary => ({ id: r.id, name: r.name, isDefault: r.is_default === 1, count: r.n, unlabelled: r.unlabelled }))
-      .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || COLLATOR.compare(a.name, b.name));
+      .sort(collectionOrder);
     return { owner: person(row), collections };
   }
 
@@ -137,7 +144,7 @@ export function createShelfReads(db: D1Database) {
   // What the member holds that someone else owns, or no one does.
   async function holding(member: Member): Promise<ShelfItem[]> {
     const { results } = await db
-      .prepare(`${SHELF_SELECT} where c.holder_member_id = ? and (c.owner_id is null or c.owner_id <> ?)`)
+      .prepare(`${SHELF_SELECT} where ${HOLDING}`)
       .bind(member.id, member.id)
       .all<ShelfRow>();
     return results.map(shelfItem).sort(byTitle);

@@ -9,11 +9,12 @@ test.each<[Route, Tab | null]>([
   [{ name: "holding" }, "holding"],
   [{ name: "members" }, "friends"],
   [{ name: "member", id: "m1" }, "friends"],
-  [{ name: "more" }, "more"],
+  [{ name: "me" }, "me"],
+  [{ name: "more" }, "me"],
   [{ name: "pair" }, "pair"],
-  [{ name: "labels" }, "more"],
-  [{ name: "import" }, "more"],
-  [{ name: "people" }, "more"],
+  [{ name: "labels" }, "me"],
+  [{ name: "import" }, "me"],
+  [{ name: "people" }, "me"],
   [{ name: "copy", code: "abc" }, null],
   [{ name: "copy-by-id", id: "c1" }, null],
   [{ name: "shelf", id: "c1" }, null],
@@ -52,7 +53,7 @@ test("useTab treats null as a value and calls setTab(null) once", () => {
     </ShellContext.Provider>
   );
   const { rerender } = render(ui(null));
-  rerender(ui("more"));
+  rerender(ui("me"));
   expect(setTab).toHaveBeenCalledOnce();
   expect(setTab).toHaveBeenCalledWith(null);
 });

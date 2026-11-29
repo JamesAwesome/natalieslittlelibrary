@@ -1,0 +1,243 @@
+/* Me: the ledger of a member's numbers, then More's tools below a rule. */
+.me-stats p,
+.me-stats li,
+.me-lead {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.me-stats p {
+  margin: 0;
+}
+
+.me-lead {
+  margin: 0 0 var(--space-4);
+}
+
+/* The lead's one link gets a 44px row to land on. */
+.me-lead a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.me-total {
+  color: var(--color-muted); /* 6.46:1 light, 7.99:1 dark on paper */
+}
+
+.me-total-n {
+  display: block;
+  font-family: var(--font-display);
+  font-size: calc(var(--text-3xl) * 1.25);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The split wraps as running text. Each line is 44px tall and each name's padding fills it, so the links are 44px
+   targets that never overlap a wrapped line. */
+.me-split {
+  line-height: 44px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.me-split a {
+  padding-block: 12px;
+  white-space: normal;
+}
+
+/* The count is joined to its name by a non-breaking space, so it never lands alone on the next line; a long name can still wrap inside itself. */
+.me-split-item {
+  white-space: nowrap;
+}
+
+/* Two columns of number tiles; a tile that links says so with its label in the link colour. */
+.me-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  list-style: none;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+}
+
+.me-tiles li {
+  display: flex;
+  min-width: 0;
+}
+
+.me-stats .me-tile,
+.me-tiles a.me-tile:visited {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: 8px;
+  background: var(--color-paper-2);
+  color: var(--color-ink); /* 15.20:1 light, 13.82:1 dark on paper-2 */
+  text-decoration: none;
+}
+
+.me-tile-n {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.me-tile-label {
+  font-size: var(--text-sm);
+  color: var(--color-muted); /* 5.74:1 light, 7.13:1 dark on paper-2 */
+}
+
+a.me-tile .me-tile-label {
+  color: var(--color-link); /* 6.05:1 light, 7.49:1 dark on paper-2 */
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.me-section {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-rule);
+}
+
+.me-section h2 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.me-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.me-list li {
+  padding: var(--space-1) 0;
+}
+
+/* An author's name on the left and the count lined up on the right. */
+.me-authors li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.me-list li + li {
+  border-top: 1px solid var(--color-rule);
+}
+
+.me-list .count {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* One bar per year on one scale; a year with none is just the baseline. The chart is as wide as its bars want (up to
+   the column), so the first and last year sit under the first and last bar however few years there are. */
+.me-chart {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.me-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 96px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+/* The width, not a flex-basis, is what the chart's fit-content width counts. Bars shrink to fit a narrow column and
+   grow only when the year labels are wider than the bars (one or two years). */
+.me-bar {
+  flex: 1 1 auto;
+  width: 32px;
+  min-width: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-accent);
+}
+
+.me-years {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.me-stats .me-travelled,
+.me-stats .me-travelled:visited {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.me-travelled .cover-frame {
+  flex: none;
+}
+
+.me-travelled-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.me-travelled-title {
+  display: block;
+  font-weight: 600;
+}
+
+.me-travelled-loans {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.me-trouble {
+  margin-bottom: var(--space-4);
+}
+
+.me-tools {
+  list-style: none;
+  margin: var(--space-7) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--color-rule);
+}
+
+.me-tools li {
+  border-bottom: 1px solid var(--color-rule);
+}
+
+/* :visited too, or the base visited-link rule (higher specificity) recolours rows once followed. */
+.me-tools a,
+.me-tools a:visited {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--space-3) 0;
+  color: var(--color-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.me-signout {
+  margin-top: var(--space-8);
+}

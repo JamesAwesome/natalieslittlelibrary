@@ -40,8 +40,9 @@ export type ShelfItem = {
 }; // never a label code
 export type Shelf = { collection: CollectionSummary; owner: Person; items: ShelfItem[] };
 export type Candidates = { sameIsbn: ShelfItem | null; similar: ShelfItem[] };
-export type ImportRow = { title: string; authors: string[]; isbn: string | null };
-export type ImportResult = { added: number; skipped: number };
+export type ImportRow = { title: string; authors: string[]; isbn: string | null; addedOn: string | null };
+// `dated` counts copies a re-import gave a Date Added, so the screen can say so.
+export type ImportResult = { added: number; skipped: number; dated: number };
 export type LabelView =
   | { kind: "unknown" }
   | { kind: "blank"; code: string }
@@ -56,3 +57,19 @@ export type LendTo = { member: string } | { person: string } | { name: string };
 export type SheetSummary = { id: string; at: number; total: number; blank: number; mine: number };
 export type PersonSummary = { id: string; name: string; linked: Person | null; holding: ShelfItem[] };
 export type RequestItem = { copyId: string; book: BookInfo; by: Person; at: number };
+// A member's own numbers for the Me tab; loans are worked out from each copy's whole history.
+export type MyStats = {
+  owned: number;
+  collections: { id: string; name: string; count: number }[]; // every collection, empty ones too, in collectionsOf's order
+  outNow: number;
+  holdingNow: number;
+  lentAllTime: number;
+  borrowedAllTime: number;
+  addedByYear: { year: number; count: number }[]; // contiguous; [] when owned is 0
+  topAuthors: { name: string; books: number }[]; // at most 3, each books >= 2
+  lentTo: number;
+  topBorrower: { who: Holder; loans: number } | null;
+  topLender: { who: Person; loans: number } | null;
+  mostTravelled: { copyId: string; book: BookInfo; loans: number } | null;
+  labelled: number;
+};
