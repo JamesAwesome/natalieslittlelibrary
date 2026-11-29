@@ -198,13 +198,46 @@ test("a new name is its own choice with its note", async () => {
 test("an empty group has no heading", async () => {
   await typed("Sar");
   await screen.findByRole("radio", { name: /^Sarah\b/ });
-  expect(screen.queryByText("On the app")).not.toBeInTheDocument();
-  expect(screen.getByText("Not on the app")).toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "On the app" })).not.toBeInTheDocument();
+  expect(group("Not on the app")).toBeInTheDocument();
+});
+
+test("Not on the app has no heading when no person matches", async () => {
+  await typed("sam");
+  await screen.findByRole("radio", { name: /^Sam\b/ });
+  expect(screen.queryByRole("group", { name: "Not on the app" })).not.toBeInTheDocument();
+});
+
+test("the groups are ordered On the app, Not on the app, then the Add choice", async () => {
+  await typed("sa");
+  const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const add = screen.getByRole("radio", { name: /^Add "sa"/ });
+  expect(follows(group("On the app"), group("Not on the app"))).toBe(true);
+  expect(follows(group("Not on the app"), add)).toBe(true);
+  expect(group("On the app")).not.toContainElement(add);
+  expect(group("Not on the app")).not.toContainElement(add);
+});
+
+test("the Add choice describes itself with the note", async () => {
+  await typed("Zed");
+  expect(screen.getByRole("radio", { name: /^Add "Zed"/ })).toHaveAccessibleDescription("Only you see this name. You can link it to their account later in People.");
+});
+
+test("the owner's own name is not offered as a new name", async () => {
+  const onLend = await typed("Natalie{Enter}");
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(lendButton("Lend")).toBeDisabled();
+  expect(onLend).not.toHaveBeenCalled();
+});
+
+test("group headings are level 2", async () => {
+  await typed("sa");
+  expect(screen.getByRole("heading", { level: 2, name: "On the app" })).toBeInTheDocument();
 });
 
 test("a linked person's name offers their member under On the app", async () => {
   const onLend = await typed("sasha");
-  await userEvent.click(within(group("On the app")).getByRole("radio", { name: /^Kim\b/ }));
+  await userEvent.click(within(group("On the app")).getByRole("radio", { name: "Kim sees it under Holding" }));
   await userEvent.click(lendButton("Lend to Kim"));
   expect(onLend).toHaveBeenCalledWith({ member: "3" });
 });

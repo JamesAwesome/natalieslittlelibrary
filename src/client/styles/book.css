@@ -161,7 +161,7 @@
   margin: var(--space-2) 0 0;
 }
 
-/* Who to lend or give to: plain rows, one line each. */
+/* Who to lend or give to: plain rows. */
 .lend-box ul,
 .book-choices {
   margin: var(--space-3) 0;
@@ -219,6 +219,12 @@
   margin: var(--space-3) 0 0;
 }
 
+.lend-actions button {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .lend-actions button + button {
   margin-left: var(--space-2);
 }
@@ -229,7 +235,7 @@
   color: var(--color-muted);
 }
 
-.lend-box h3 {
+.lend-box h2 {
   margin: var(--space-3) 0 0;
   font-size: inherit;
   color: var(--color-muted);
