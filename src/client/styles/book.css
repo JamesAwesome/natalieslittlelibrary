@@ -218,7 +218,8 @@
 .lend-actions {
   /* Stays in view while a long list scrolls, so the pick can always be lent. Paper behind it, so rows do not show through. */
   position: sticky;
-  top: 0;
+  /* --vv-top is set only while the keyboard is up (keyboard.ts): it keeps the row below the address bar, not under it. */
+  top: var(--vv-top, 0px);
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
