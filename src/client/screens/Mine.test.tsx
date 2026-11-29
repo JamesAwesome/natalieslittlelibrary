@@ -103,7 +103,7 @@ test("coming back restores the chips and scroll once the wall, requests and all,
   scrollTo.mockRestore();
 });
 
-test("/?out shows every lent-out book, whatever place was saved", async () => {
+test.each(["/?out", "/?out="])("%s shows every lent-out book, whatever place was saved", async (url) => {
   const lent = (copyId: string, holder: ShelfItem["holder"]) => item({ copyId, home: false, holder });
   const items = [
     item({ copyId: "a" }), item({ copyId: "b" }),
@@ -114,15 +114,18 @@ test("/?out shows every lent-out book, whatever place was saved", async () => {
   vi.mocked(api.myCollections).mockResolvedValue({ owner: { id: "1", name: "Natalie", pictureUrl: null }, collections: [home, beach] });
   vi.mocked(api.getShelf).mockImplementation(async (id) =>
     id === "k1" ? shelfOf(home, items.slice(0, 2)) : shelfOf(beach, items.slice(2)));
-  sessionStorage.setItem(wallKey(me), JSON.stringify({ filter: { status: "home", collectionId: "k2", q: "zzz" }, scrollY: 300 }));
+  const savedPlace = JSON.stringify({ filter: { status: "home", collectionId: "k2", q: "zzz" }, scrollY: 300 });
+  sessionStorage.setItem(wallKey(me), savedPlace);
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
-  window.history.replaceState(null, "", "/?out");
+  window.history.replaceState(null, "", url);
   try {
-    show();
+    const { unmount } = show();
     await screen.findByRole("link", book("c"));
     expect(covers()).toEqual(["/copies/c", "/copies/d", "/copies/e"]);
     expect(screen.getByRole("button", { name: "Lent out" })).toHaveAttribute("aria-pressed", "true");
     expect(scrollTo).not.toHaveBeenCalled();
+    unmount();
+    expect(sessionStorage.getItem(wallKey(me))).toBe(savedPlace);
   } finally {
     window.history.replaceState(null, "", "/");
     scrollTo.mockRestore();
