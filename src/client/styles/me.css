@@ -48,7 +48,7 @@
   white-space: normal;
 }
 
-/* A name keeps its count and the separator before it on its line; a long name can still wrap inside itself. */
+/* The count is joined to its name by a non-breaking space, so it never lands alone on the next line; a long name can still wrap inside itself. */
 .me-split-item {
   white-space: nowrap;
 }

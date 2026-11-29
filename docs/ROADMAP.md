@@ -191,7 +191,7 @@ Built on branch `me-tab`, not yet released. Spec:
 `docs/superpowers/specs/2026-11-28-me-tab-design.md`. Me takes More's place in
 the tab bar (`/more` still works and becomes `/me`). It shows your total and
 collection split, tiles for lent out, holding and lifetime, books added each
-year, top authors, friends, most travelled books and labels. "Lent out now"
+year, top authors, friends, most travelled book and labels. "Lent out now"
 opens a peek at `/?out` that leaves the wall's saved place alone. Imported
 books keep StoryGraph's Date Added (`copies.added_at`, nullable), and a
 re-import fills dates that are missing; `GET /api/me/stats` serves the screen.

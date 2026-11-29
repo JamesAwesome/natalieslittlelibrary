@@ -25,7 +25,7 @@ export function MeStats({ stats }: { stats: MyStats }) {
               {collections.map((c, i) => (
                 <Fragment key={c.id}>
                   {i > 0 && " "}
-                  <span className="me-split-item">{i > 0 && "· "}<a href={`/collections/${encodeURIComponent(c.id)}`}><Name>{c.name}</Name></a> {c.count}</span>
+                  <span className="me-split-item">{i > 0 && "· "}<a href={`/collections/${encodeURIComponent(c.id)}`}><Name>{c.name}</Name></a>{"\u00a0"}{c.count}</span>
                 </Fragment>
               ))}
             </p>

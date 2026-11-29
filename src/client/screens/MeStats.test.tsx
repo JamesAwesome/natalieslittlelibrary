@@ -44,10 +44,13 @@ const tile = (t: string) => tileItems().find((li) => li.textContent === t)!;
 test("the full screen", () => {
   render(<MeStats stats={full} />);
   expect(screen.getByText(text("P", "247 books across 3 collections"))).toBeInTheDocument();
-  const split = screen.getByText(text("P", "Home 201 · Work 30 · Cabin 16"));
+  const split = screen.getByText(text("P", "Home\u00a0201 · Work\u00a030 · Cabin\u00a016"));
   expect(within(split).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
     ["Home", "/collections/k1"], ["Work", "/collections/k2"], ["Cabin", "/collections/k3"],
   ]);
+
+  // A plain space could let a count wrap away from its name, so each count follows its name after a non-breaking one.
+  expect(split.textContent).toMatch(/Home\u00a0201/);
 
   expect(tiles()).toEqual(["6 lent out now", "2 you're holding", "31 lent, all time", "14 borrowed, all time"]);
   expect(new Set(tileItems().map((li) => li.parentElement)).size).toBe(1);
