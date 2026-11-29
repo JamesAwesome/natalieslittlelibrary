@@ -1,10 +1,13 @@
 {
-  "date": "2026-11-26",
+  "date": "2026-11-29",
   "design_md": null,
   "framework": "React 19 + Vite 8, no router library (src/client/route.ts)",
-  "fonts": "system-ui body (src/client/index.css:40), ui-monospace for codes (index.css:277); no web fonts loaded",
-  "palette": "hex tokens on :root, warm paper (--bg #fffaf2, --accent #8a3b12), dark mode via prefers-color-scheme (index.css:1-26); contrast ratios commented beside link colours",
-  "motion": "motion-cut: no motion library, no transitions or animations in index.css",
-  "spacing": "no spacing tokens; raw px values",
-  "fragile": ["src/client/labelsheet (print styles, @media print at index.css:310)", "src/client/scanner"]
+  "fonts": "Fraunces Variable display + Geist Variable body via @fontsource-variable (src/client/styles/tokens.css:22-24); ui-monospace for codes",
+  "palette": "OKLCH tokens on :root, warm paper / rust accent, amber accent in dark via prefers-color-scheme (src/client/styles/tokens.css); contrast ratios commented beside each token and pinned in tokens.test.ts",
+  "motion": "motion-cut: no motion library; reduced-motion respected",
+  "spacing": "--space-* scale (src/client/styles/tokens.css)",
+  "type_scale": "--text-xs..--text-3xl (1.25 ratio, tokens.css:36-42)",
+  "patterns": "hairline-divided 44-56px rows (friends.css, book.css .book-rows); muted Fraunces group headings (book.css .lend-box h2); accent initial avatars (friends.css .avatar-initial)",
+  "preview": "src/client/preview/preview.tsx renders fixtures per view; scripts/shoot.mjs screenshots 320/375/414/768 light+dark",
+  "fragile": ["src/client/labelsheet (print styles, src/client/styles/print.css)", "src/client/scanner"]
 }

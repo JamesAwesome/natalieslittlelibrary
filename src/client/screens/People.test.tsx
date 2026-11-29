@@ -136,3 +136,16 @@ test("a return visit draws the remembered people at once", () => {
   show();
   expect(screen.getByRole("heading", { name: "Sarah" })).toBeInTheDocument();
 });
+
+test("each person is an anchor, and arriving at one from Friends brings it into view once the list is in", async () => {
+  history.replaceState(null, "", "/people#person-p1");
+  const into = vi.fn();
+  Element.prototype.scrollIntoView = into;
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [linked, sarah] });
+  show();
+  const heading = await screen.findByRole("heading", { name: "Sarah" });
+  expect(heading.closest("section")).toHaveAttribute("id", "person-p1");
+  expect(into).toHaveBeenCalledTimes(1);
+  expect(into.mock.contexts[0]).toBe(heading.closest("section"));
+  history.replaceState(null, "", "/");
+});

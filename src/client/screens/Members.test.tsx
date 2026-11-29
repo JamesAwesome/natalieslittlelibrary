@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as api from "../api";
@@ -9,11 +9,12 @@ import { ann, item, me, natalie, shelfOf, summary } from "./shelfFixtures";
 
 vi.mock("../api", async () => {
   const actual = await vi.importActual<typeof import("../api")>("../api");
-  return { ...actual, listMembers: vi.fn(), memberCollections: vi.fn(), getShelf: vi.fn() };
+  return { ...actual, listMembers: vi.fn(), memberCollections: vi.fn(), getShelf: vi.fn(), listPeople: vi.fn() };
 });
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(api.memberCollections).mockResolvedValue({ owner: ann, collections: [] }); // the friends list reads one per member
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [] });
   sessionStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -39,6 +40,86 @@ test("lists other members by name, omitting the signed-in one, each linking to t
   expect(link).toHaveAttribute("href", "/members/2");
   expect(link.tagName).toBe("A");
   expect(screen.queryByText("Natalie")).not.toBeInTheDocument();
+});
+
+const sarah = { id: "p1", name: "Sarah", linked: null, holding: [item({ copyId: "h1" }), item({ copyId: "h2" })] };
+const grandad = { id: "p2", name: "Grandad", linked: null, holding: [] };
+const tom = { id: "p3", name: "Tom", linked: ann, holding: [] }; // linked: already listed as Ann
+const group = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("section")!;
+
+test("people you've lent to who aren't on the app follow the members, each opening their entry in People", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [natalie, ann] });
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [sarah, grandad, tom] });
+  render(<Members member={me} returnTo="/members" />);
+  const row = await screen.findByRole("link", { name: "Sarah" });
+  expect(row).toHaveAttribute("href", "/people#person-p1");
+  expect(row).toHaveAccessibleDescription("has 2 books");
+  expect(screen.getByRole("link", { name: "Grandad" })).not.toHaveAccessibleDescription();
+  expect(screen.queryByRole("link", { name: "Tom" })).not.toBeInTheDocument();
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["On the app", "Not on the app"]);
+  expect(within(group("On the app")).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/members/2"]);
+  expect(within(group("Not on the app")).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/people#person-p1", "/people#person-p2"]);
+});
+
+test("with no one off the app, the list is the members alone, with no group headings", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [natalie, ann] });
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [tom] });
+  render(<Members member={me} returnTo="/members" />);
+  await screen.findByRole("link", { name: "Ann" });
+  await waitFor(() => expect(api.listPeople).toHaveBeenCalled());
+  expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+});
+
+test("no other members yet still shows the people off the app", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [natalie] });
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [grandad] });
+  render(<Members member={me} returnTo="/members" />);
+  expect(await screen.findByRole("link", { name: "Grandad" })).toBeInTheDocument();
+  expect(within(group("On the app")).getByText("No one else is here yet.")).toBeInTheDocument();
+});
+
+test("a failed read of the people off the app leaves the members list as it is", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [natalie, ann] });
+  vi.mocked(api.listPeople).mockRejectedValue(new api.ApiError(500, null));
+  render(<Members member={me} returnTo="/members" />);
+  await screen.findByRole("link", { name: "Ann" });
+  await waitFor(() => expect(api.listPeople).toHaveBeenCalled());
+  expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a lost session on the people read shows sign-in", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [natalie, ann] });
+  vi.mocked(api.listPeople).mockRejectedValue(new api.ApiError(401, null));
+  render(<Members member={me} returnTo="/members" />);
+  expect(await screen.findByRole("link", { name: /sign in/i })).toBeInTheDocument();
+});
+
+test("on a return visit both groups draw at once from memory, and the member rows stay put when the reads land", async () => {
+  remember("read:members", me.id, [natalie, ann], clearCount());
+  remember("read:people", me.id, [sarah], clearCount());
+  let land!: (v: { people: typeof sarah[] }) => void;
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [natalie, ann] });
+  vi.mocked(api.listPeople).mockReturnValue(new Promise((r) => { land = r; }));
+  render(<Members member={me} returnTo="/members" />);
+  const row = screen.getByRole("link", { name: "Ann" });
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["On the app", "Not on the app"]);
+  land({ people: [sarah, grandad] });
+  expect(await screen.findByRole("link", { name: "Grandad" })).toBeInTheDocument();
+  expect(row.isConnected).toBe(true);
+});
+
+test("on a first visit the list waits for both reads, so the group never arrives after the rows", async () => {
+  let land!: (v: { people: typeof sarah[] }) => void;
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [natalie, ann] });
+  vi.mocked(api.listPeople).mockReturnValue(new Promise((r) => { land = r; }));
+  render(<Members member={me} returnTo="/members" />);
+  await waitFor(() => expect(api.listMembers).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.queryByRole("link", { name: "Ann" })).not.toBeInTheDocument();
+  land({ people: [sarah] });
+  expect(await screen.findByRole("link", { name: "Ann" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Sarah" })).toBeInTheDocument();
 });
 
 test("a member's page is their wall: every collection read and merged under their name", async () => {
@@ -283,7 +364,9 @@ test("with no one else, it says so", async () => {
 
 test("a return visit to the list draws the remembered members at once", () => {
   remember("read:members", me.id, [natalie, ann], clearCount());
+  remember("read:people", me.id, [], clearCount()); // stored by the same visit, and cleared with it
   vi.mocked(api.listMembers).mockReturnValue(new Promise(() => {}));
+  vi.mocked(api.listPeople).mockReturnValue(new Promise(() => {}));
   render(<Members member={me} returnTo="/members" />);
   expect(screen.getByRole("link", { name: "Ann" })).toHaveAttribute("href", "/members/2");
 });
