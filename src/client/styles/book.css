@@ -169,16 +169,11 @@
   list-style: none;
 }
 
-.lend-box ul:empty {
-  margin: 0 0 var(--space-3);
-}
-
 .lend-box li + li,
 .book-choices li + li {
   border-top: 1px solid var(--color-rule);
 }
 
-.copy-page .lend-box li button,
 .copy-page .book-choices li button {
   display: block;
   width: 100%;
@@ -228,9 +223,26 @@
   margin-left: var(--space-2);
 }
 
-.lend-box .tag {
-  margin-left: var(--space-1);
+/* Each row is the name, then a muted second line. */
+.lend-box .note {
+  display: block;
   color: var(--color-muted);
+}
+
+.lend-box h3 {
+  margin: var(--space-3) 0 0;
+  font-size: inherit;
+  color: var(--color-muted);
+}
+
+.lend-box .lend-group ul,
+.lend-box .lend-new {
+  margin: 0;
+}
+
+.lend-box .lend-new {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--color-rule);
 }
 
 /* The other actions: 48px rows with a hairline between and a chevron. Buttons and links look the same. */
