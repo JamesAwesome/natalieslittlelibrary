@@ -240,10 +240,10 @@
   margin: 0;
 }
 
-/* Focus moving up the list scrolls a row into view; this keeps it clear of the sticky bar above it, even a bar wrapped to two lines.
-   Per row, not scroll-padding-top on the page, so no other screen's scrolling changes. */
-.lend-box li {
-  scroll-margin-top: 8rem;
+/* Keyboard focus in the lend list must land below the sticky Lend bar, not under it (11rem covers a bar wrapped to two lines).
+   Page-level: Chrome ignores a row's scroll-margin when an arrow key moves focus. Sets the top only; shell.css sets the bottom. */
+html:has(.lend-actions) {
+  scroll-padding-top: 11rem;
 }
 
 /* Focusing the input also brings the button row under it above the fixed tab bar (the bar's own padding is on html). */
