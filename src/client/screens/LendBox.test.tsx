@@ -321,3 +321,72 @@ test("tapping the already auto-picked row keeps it picked when the text changes"
   await userEvent.type(screen.getByRole("textbox"), "{Backspace}");
   expect(lendButton("Lend to Sam")).toBeEnabled();
 });
+
+async function opened(holder: Holder | null = null, onLend = vi.fn()) {
+  render(<LendBox ownerId="1" holder={holder} onLend={onLend} onCancel={vi.fn()} busy={false} />);
+  await screen.findByRole("radio", { name: /^Kim\b/ });
+  return onLend;
+}
+const names = (g: string) => within(group(g)).getAllByRole("radio").map((r) => r.closest("label")?.textContent?.split(/ (?=sees it|lent before)/)[0]);
+
+test("an empty box lists everyone, alphabetically, in their groups", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, sam, kim] });
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [sarah, sasha] });
+  await opened();
+  expect(names("On the app")).toEqual(["Kim", "Sam"]);
+  expect(names("Not on the app")).toEqual(["Sarah"]);
+  expect(screen.queryByRole("radio", { name: /^Natalie\b/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: /^Add "/ })).not.toBeInTheDocument();
+  expect(screen.getAllByRole("radio").every((r) => !(r as HTMLInputElement).checked)).toBe(true);
+  expect(lendButton("Lend")).toBeDisabled();
+});
+
+test("whitespace alone counts as an empty box", async () => {
+  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={vi.fn()} busy={false} />);
+  await screen.findByRole("radio", { name: /^Kim\b/ });
+  await userEvent.type(screen.getByRole("textbox"), "   ");
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  expect(screen.queryByRole("radio", { name: /^Add "/ })).not.toBeInTheDocument();
+  expect(lendButton("Lend")).toBeDisabled();
+});
+
+test("each group is sorted by name, in the typed results too", async () => {
+  vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, { id: "9", name: "Zoe", pictureUrl: null }, { id: "8", name: "émile", pictureUrl: null }, sam, kim] });
+  vi.mocked(api.listPeople).mockResolvedValue({ people: [{ id: "p5", name: "Sasha", linked: null, holding: [] }, sarah] });
+  await opened();
+  expect(names("On the app")).toEqual(["émile", "Kim", "Sam", "Zoe"]);
+  expect(names("Not on the app")).toEqual(["Sarah", "Sasha"]);
+  await userEvent.type(screen.getByRole("textbox"), "sa");
+  expect(names("On the app")).toEqual(["Sam"]);
+  expect(names("Not on the app")).toEqual(["Sarah", "Sasha"]);
+});
+
+test("the holder is not listed in the empty box either", async () => {
+  await opened({ kind: "member", person: sam });
+  expect(names("On the app")).toEqual(["Kim"]);
+  cleanup();
+  await opened({ kind: "person", id: "p1", name: "Sarah" });
+  expect(screen.queryByRole("radio", { name: /^Sarah\b/ })).not.toBeInTheDocument();
+});
+
+test("a failed load with an empty box shows the message and no groups; typing Zed still lends", async () => {
+  vi.mocked(api.listPeople).mockRejectedValue(new Error("down"));
+  vi.mocked(api.listMembers).mockRejectedValue(new Error("down"));
+  const onLend = vi.fn();
+  render(<LendBox ownerId="1" holder={null} onLend={onLend} onCancel={vi.fn()} busy={false} />);
+  expect(await screen.findByText("Couldn't load your people, but you can still type a name.")).toBeInTheDocument();
+  expect(screen.queryByRole("group")).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(lendButton("Lend")).toBeDisabled();
+  await userEvent.type(screen.getByRole("textbox"), "Zed");
+  expect(screen.getByRole("radio", { name: /^Add "Zed"/ })).toBeChecked();
+  await userEvent.click(lendButton("Lend to Zed (not on the app)"));
+  expect(onLend).toHaveBeenCalledWith({ name: "Zed" });
+});
+
+test("typing filters the full list", async () => {
+  await opened();
+  await userEvent.type(screen.getByRole("textbox"), "ki");
+  expect(screen.getAllByRole("radio", { name: /sees it|lent before/ })).toHaveLength(1);
+  expect(radio(/^Kim\b/)).toBeInTheDocument();
+});

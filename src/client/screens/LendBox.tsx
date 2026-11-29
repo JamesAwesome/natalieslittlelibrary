@@ -48,14 +48,16 @@ export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: 
   const clean = cleanName(typed);
   const needle = typed.trim().normalize("NFC").toLowerCase();
   const choices: Choice[] = [];
-  if (loaded && needle !== "") {
+  if (loaded) {
+    // An empty box matches everyone: includes("") is true for every name.
     for (const m of loaded.members) if (m.id !== holderMember && fold(m.name).includes(needle)) choices.push({ key: `m${m.id}`, group: "app", label: m.name, note: ON_APP_NOTE, to: { member: m.id } });
     for (const p of loaded.unlinked) if (p.id !== holderPerson && fold(p.name).includes(needle)) choices.push({ key: `p${p.id}`, group: "off", label: p.name, note: "lent before", to: { person: p.id } });
     // A typed name the server would resolve to a linked member offers that member, if they can still be lent to.
-    const link = loaded.linked.find((l) => keyOf(l.name) === clean?.key);
+    const link = clean && loaded.linked.find((l) => keyOf(l.name) === clean.key);
     if (link && !link.member.removed && link.member.id !== ownerId && link.member.id !== holderMember && !choices.some((c) => c.key === `m${link.member.id}`)) {
       choices.push({ key: `m${link.member.id}`, group: "app", label: link.member.name, note: ON_APP_NOTE, to: { member: link.member.id } });
     }
+    choices.sort((a, b) => a.group.localeCompare(b.group, "en") || a.label.localeCompare(b.label, "en"));
   }
   const tooLong = clean === null && Array.from(typed.trim()).length > 60;
   const taken =
