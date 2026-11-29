@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { ImportRow } from "../../shared/types";
 import { DATE_READ, FIXTURE, FIXTURE_LINES, RATING, REVIEW_SENTINEL } from "./fixture";
 import { chunkRows, parseExport } from "./index";
-import { COLUMNS } from "./parse";
+import { COLUMNS, parseDateAdded } from "./parse";
 
 function rowsOf(text: string): ImportRow[] {
   const r = parseExport(text);
@@ -92,4 +92,15 @@ test("the byte bound holds at exactly maxBytes and gives way at one byte less", 
   const body3 = new TextEncoder().encode(JSON.stringify({ collectionId: "x".repeat(36), rows: three })).length;
   expect(chunkRows(three, 20, body3)).toEqual([three]);
   expect(chunkRows(three, 20, body3 - 1).length).toBe(2);
+});
+
+test("Date Added is optional and read as YYYY-MM-DD", () => {
+  expect(rowsOf(FIXTURE).every((r) => r.addedOn === null)).toBe(true);
+  expect(Object.keys(COLUMNS).sort()).toEqual(["authors", "format", "isbn", "owned", "title"]);
+  const csv = (...dates: string[]) =>
+    ["Title,Authors,ISBN/UID,Format,Owned?,Date Added", ...dates.map((d, i) => `Book ${i},Ann Author,,paperback,Yes,${d}`)].join("\r\n") + "\r\n";
+  const got = rowsOf(csv("2023/04/05", "2023-04-05", " 2023/04/05 ", "", "2023/02/30", "April 5")).map((r) => r.addedOn);
+  expect(got).toEqual(["2023-04-05", "2023-04-05", "2023-04-05", null, null, null]);
+  expect(parseDateAdded("2024/02/29")).toBe("2024-02-29");
+  expect(parseDateAdded("2023/02/29")).toBeNull();
 });

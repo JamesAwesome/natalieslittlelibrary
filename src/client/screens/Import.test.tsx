@@ -433,3 +433,20 @@ test("the new collection name field is invalid only while its error shows, and t
   expect(name).toHaveAttribute("aria-invalid", "true");
   expect(name).toHaveAccessibleDescription("A collection name is 1 to 60 characters, with no control characters.");
 });
+
+test("filled-in dates are summed across chunks and said once; an older Worker's answer adds nothing", async () => {
+  collections([home]);
+  vi.mocked(api.importRows).mockResolvedValue({ added: 0, skipped: 20, dated: 120 });
+  const user = setupUser();
+  show();
+  await choose(user, bigExport(25));
+  await user.click(await screen.findByRole("button", { name: "Import" }));
+  expect(await screen.findByText(/Filled in dates for 240 you already had\./, undefined, { timeout: 5000 })).toBeInTheDocument();
+  cleanup();
+  vi.mocked(api.importRows).mockResolvedValue({ added: 3, skipped: 0 } as never);
+  show();
+  await choose(user, FIXTURE);
+  await user.click(await screen.findByRole("button", { name: "Import" }));
+  await screen.findByText(/^Added 3\./);
+  expect(screen.queryByText(/Filled in dates/)).not.toBeInTheDocument();
+});
