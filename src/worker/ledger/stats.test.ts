@@ -129,7 +129,8 @@ test("the owner at the time comes from the whole history", async () => {
   expect((await ledger.stats(natalie)).lentAllTime).toBe(0);
 });
 
-test("a removed top borrower or lender shows as removed, through a linked placeholder too", async () => {
+// Also the lender side, and a borrower reached through a placeholder linked to the removed member (Review Focus 4).
+test("a removed top borrower shows as removed", async () => {
   const { ledger } = make();
   const { copyId } = await homeCopy(ledger);
   await lend(ledger, natalie, copyId, { name: "Sammy" });
@@ -187,7 +188,9 @@ test("top authors count distinct books, need two, keep three, break ties by name
       row("Only One", null, ["Solo Writer", "Solo Writer"]), // named twice on one book, still one book
     ],
   }));
-  expect((await ledger.stats(natalie)).topAuthors).toEqual([
+  const mine = await ledger.stats(natalie);
+  expect(mine.owned).toBe(11);
+  expect(mine.topAuthors).toEqual([
     { name: "Jane Austen", books: 3 },
     { name: "Ann Leckie", books: 2 },
     { name: "Frank Herbert", books: 2 },
