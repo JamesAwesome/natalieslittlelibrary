@@ -312,3 +312,14 @@ test("the hidden tables sit in a hidden wrapper, so they can't widen the page", 
   expect(wrapped()).toBe(true);
   expect(screen.getByRole("table", { name: "Books added each month in 2026" })).toBeInTheDocument();
 });
+
+test("with two years, focus still lands on the other arrow", async () => {
+  const user = userEvent.setup();
+  render(<MeStats stats={{ ...full, addedByYear: [{ year: 2025, count: 160 }, { year: 2026, count: 47 }] }} />);
+  await user.click(screen.getByRole("button", { name: "Monthly" }));
+  screen.getByRole("button", { name: "Previous year" }).focus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: "Next year" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("button", { name: "Previous year" })).toHaveFocus();
+});

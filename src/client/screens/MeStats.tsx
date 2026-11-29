@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { MyStats } from "../../shared/types";
 import { OUT_PEEK_HREF } from "../wall/memory";
 import { BookCount, Cover, holderLabel, Name, personLabel } from "./BookCard";
@@ -148,6 +148,7 @@ function Months({ years, months, at, onStep }: { years: MyStats["addedByYear"]; 
   const prev = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const [note, setNote] = useState("");
+  const handFocusTo = useRef<"prev" | "next" | null>(null);
   const last = years.length - 1;
   const year = years[at].year;
   const countsOf = (y: number) => MONTHS.map((_, i) => months.find((m) => m.year === y && m.month === i + 1)?.count ?? 0);
@@ -159,10 +160,13 @@ function Months({ years, months, at, onStep }: { years: MyStats["addedByYear"]; 
     const n = countsOf(y).reduce((a, b) => a + b, 0);
     onStep(y);
     setNote(n > 0 ? `${y}, ${count(n, "book")}` : `No books added in ${y}`);
-    // An arrow that reaches its end disables itself, which would drop focus to the page; hand it to the other one.
-    if (to <= 0) next.current?.focus();
-    else if (to >= last) prev.current?.focus();
+    // An arrow that reaches its end disables itself, which would drop focus to the page; the other one takes it once rendered.
+    handFocusTo.current = to <= 0 ? "next" : to >= last ? "prev" : null;
   };
+  useLayoutEffect(() => {
+    (handFocusTo.current === "next" ? next : handFocusTo.current === "prev" ? prev : null)?.current?.focus();
+    handFocusTo.current = null;
+  }, [year]);
   return (
     <>
       <div className="me-stepper">
