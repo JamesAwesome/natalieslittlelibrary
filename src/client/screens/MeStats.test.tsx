@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { MyStats } from "../../shared/types";
 import { OUT_PEEK_HREF } from "../wall/memory";
@@ -15,7 +16,7 @@ const full: MyStats = {
   lentAllTime: 31,
   borrowedAllTime: 14,
   addedByYear: [{ year: 2023, count: 40 }, { year: 2024, count: 0 }, { year: 2025, count: 160 }, { year: 2026, count: 47 }],
-  addedByMonth: [],
+  addedByMonth: [{ year: 2023, month: 2, count: 40 }, { year: 2025, month: 1, count: 100 }, { year: 2025, month: 9, count: 60 }, { year: 2026, month: 3, count: 47 }],
   topAuthors: [{ name: "Le Guin", books: 5 }, { name: "Pratchett", books: 4 }, { name: "Jemisin", books: 4 }],
   lentTo: 9,
   topBorrower: { who: { kind: "member", person: sam }, loans: 8 },
@@ -162,4 +163,94 @@ test("a removed friend is labelled as removed", () => {
 test("a placeholder borrower shows by name", () => {
   render(<MeStats stats={{ ...full, topBorrower: { who: { kind: "person", id: "p1", name: "Grandad" }, loans: 4 } }} />);
   expect(screen.getByText(text("LI", "Grandad borrows most (4)"))).toBeInTheDocument();
+});
+
+// The switch and the monthly chart.
+const bars = () => [...document.querySelectorAll<HTMLElement>(".me-bars .me-bar")];
+const monthRows = (year: number) =>
+  within(screen.getByRole("table", { name: `Books added each month in ${year}` })).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell").map((c) => c.textContent));
+const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+
+test("the chart opens on Yearly and switches to Monthly", async () => {
+  const user = userEvent.setup();
+  render(<MeStats stats={full} />);
+  expect(pressed("Yearly")).toBe("true");
+  expect(pressed("Monthly")).toBe("false");
+  expect(screen.getByRole("heading", { level: 2, name: "Added each year" })).toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "Books added each year" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Monthly" }));
+  expect(pressed("Monthly")).toBe("true");
+  expect(pressed("Yearly")).toBe("false");
+  expect(screen.getByRole("heading", { level: 2, name: "Added in 2026" })).toBeInTheDocument();
+  expect(screen.getByText("47 books")).toBeInTheDocument();
+  const rows = monthRows(2026);
+  expect(rows).toHaveLength(12);
+  expect(rows[0]).toEqual(["January", "0"]);
+  expect(rows[2]).toEqual(["March", "47"]);
+  expect(bars()).toHaveLength(12);
+});
+
+test("Monthly steps through the years and stops at each end", async () => {
+  const user = userEvent.setup();
+  render(<MeStats stats={full} />);
+  await user.click(screen.getByRole("button", { name: "Monthly" }));
+  expect(screen.getByRole("button", { name: "Next year" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Previous year" }));
+  expect(screen.getByRole("heading", { level: 2, name: "Added in 2025" })).toBeInTheDocument();
+  expect(screen.getByText("160 books")).toBeInTheDocument();
+  expect(monthRows(2025)[8]).toEqual(["September", "60"]);
+  await user.click(screen.getByRole("button", { name: "Previous year" }));
+  expect(screen.getByRole("heading", { level: 2, name: "Added in 2024" })).toBeInTheDocument();
+  expect(screen.getByText("No books added in 2024.")).toBeInTheDocument();
+  expect(bars()).toHaveLength(0);
+  expect(document.querySelector(".me-year-total")).toBeEmptyDOMElement();
+  await user.click(screen.getByRole("button", { name: "Previous year" }));
+  expect(screen.getByRole("heading", { level: 2, name: "Added in 2023" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Previous year" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next year" })).toBeEnabled();
+});
+
+test("the busiest month fills the chart; an empty month is the baseline", async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<MeStats stats={full} />);
+  await user.click(screen.getByRole("button", { name: "Monthly" }));
+  await user.click(screen.getByRole("button", { name: "Previous year" }));
+  expect(bars().map((b) => b.style.height)).toEqual(["100%", "0%", "0%", "0%", "0%", "0%", "0%", "0%", "60%", "0%", "0%", "0%"]);
+  expect(bars()[0].style.minHeight).toBe("2px");
+  expect(bars()[1].style.minHeight).toBe("");
+  unmount();
+
+  render(<MeStats stats={{ ...full, addedByMonth: [{ year: 2026, month: 5, count: 200 }, { year: 2026, month: 6, count: 1 }] }} />);
+  await user.click(screen.getByRole("button", { name: "Monthly" }));
+  expect(bars()[5].style.height).toBe("0.5%");
+  expect(bars()[5].style.minHeight).toBe("2px");
+  expect(bars()[0].style.minHeight).toBe("");
+  expect(document.querySelector(".me-months")).toHaveAttribute("aria-hidden", "true");
+  expect([...document.querySelectorAll(".me-months > *")].map((e) => e.textContent).join("")).toBe("JFMAMJJASOND");
+});
+
+test("one year of books: both arrows disabled", async () => {
+  const user = userEvent.setup();
+  render(<MeStats stats={{ ...full, addedByYear: [{ year: 2026, count: 3 }], addedByMonth: [{ year: 2026, month: 11, count: 3 }] }} />);
+  await user.click(screen.getByRole("button", { name: "Monthly" }));
+  expect(screen.getByRole("button", { name: "Previous year" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Next year" })).toBeDisabled();
+  expect(screen.getByText("3 books")).toBeInTheDocument();
+  expect(bars()).toHaveLength(12);
+});
+
+test("back to Yearly shows the yearly chart", async () => {
+  const user = userEvent.setup();
+  render(<MeStats stats={full} />);
+  await user.click(screen.getByRole("button", { name: "Monthly" }));
+  await user.click(screen.getByRole("button", { name: "Yearly" }));
+  expect(screen.getByRole("heading", { level: 2, name: "Added each year" })).toBeInTheDocument();
+  expect(screen.getByRole("table", { name: "Books added each year" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Next year" })).not.toBeInTheDocument();
+  expect(bars()).toHaveLength(4);
+});
+
+test("a member with no books has no switch", () => {
+  render(<MeStats stats={borrower} />);
+  expect(screen.queryByRole("button", { name: "Monthly" })).not.toBeInTheDocument();
 });

@@ -198,6 +198,7 @@ re-import fills dates that are missing; `GET /api/me/stats` serves the screen.
 Still to do for the maintainer: the phone checks (Me at 320px in light and
 dark, the peek and back to Books, the sign-in round trip from `/more`) and a
 re-import of the real export to fill dates on books already imported.
+The growth chart switches to monthly, one year at a time (`MyStats.addedByMonth`).
 
 ## 5. Open up
 
