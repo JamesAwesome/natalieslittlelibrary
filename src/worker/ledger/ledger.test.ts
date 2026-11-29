@@ -1539,7 +1539,7 @@ test("release with a request open clears it; the asker holds it, ownerless", asy
 
 test("release of an unlabelled copy is not-allowed", async () => {
   const { ledger } = make();
-  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [{ title: "Loose", authors: [], isbn: null }] }));
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [{ title: "Loose", authors: [], isbn: null, addedOn: null }] }));
   const copyId = (await env.DB.prepare("select id from copies").first<{ id: string }>())!.id;
   const before = await tables();
   expect(await ledger.act(natalie, { type: "release", copyId })).toEqual({ rejected: "not-allowed" });

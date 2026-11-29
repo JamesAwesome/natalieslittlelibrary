@@ -58,6 +58,19 @@ test("the migration backfills a default per owner, and leaves the seeded rows as
     Object.fromEntries(Object.entries(row).filter(([k]) => k !== "collection_id" && k !== "import_isbn"));
   expect({ ...after, copies: after.copies.map(strip) }).toEqual({ ...before, copies: before.copies.map(strip) });
 
+  // The newest migration only adds a nullable column: on this populated database every row stays as it was.
+  const last = migrations.length - 1;
+  expect(migrations[last].queries.join(" ")).toContain("`added_at`");
+  await applyD1Migrations(db, migrations.slice(0, last));
+  const beforeLast = await dump();
+  await applyD1Migrations(db, migrations);
+  const afterLast = await dump();
+  expect(afterLast.copies.length).toBeGreaterThan(0);
+  expect(afterLast.copies.map(({ added_at, ...rest }) => [added_at, rest])).toEqual(beforeLast.copies.map((c) => [null, c]));
+  expect({ ...afterLast, copies: [] }).toEqual({ ...beforeLast, copies: [] });
+  const { results: cols } = await db.prepare("select name, \"notnull\" as nn from pragma_table_info('copies') where name = 'added_at'").all<{ name: string; nn: number }>();
+  expect(cols).toEqual([{ name: "added_at", nn: 0 }]);
+
   // The invariant reads columns later migrations add, so it is checked once the database is fully migrated.
   await applyD1Migrations(db, migrations);
   expect(await invariantViolations(db)).toEqual([]);

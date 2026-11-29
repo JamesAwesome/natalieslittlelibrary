@@ -15,19 +15,19 @@ test("the fixture keeps owned physical and formatless rows, and counts the rest"
   expect(r).toEqual({
     ok: true,
     rows: [
-      { title: "Hardcover Book", authors: ["Ann Author", "Bo Writer"], isbn: "9780306406157" },
-      { title: "Paperback Book", authors: ["Cy Penn"], isbn: "9780306406157" },
-      { title: "Formatless Book", authors: ["Fo Rmat"], isbn: null },
-      { title: "UID Book", authors: ["Ui Dee"], isbn: null },
-      { title: 'A Title, with a comma and "quotes"', authors: ["Quo Ted"], isbn: null },
-      { title: "Reviewed Book", authors: ["Re View"], isbn: null },
+      { title: "Hardcover Book", authors: ["Ann Author", "Bo Writer"], isbn: "9780306406157", addedOn: null },
+      { title: "Paperback Book", authors: ["Cy Penn"], isbn: "9780306406157", addedOn: null },
+      { title: "Formatless Book", authors: ["Fo Rmat"], isbn: null, addedOn: null },
+      { title: "UID Book", authors: ["Ui Dee"], isbn: null, addedOn: null },
+      { title: 'A Title, with a comma and "quotes"', authors: ["Quo Ted"], isbn: null, addedOn: null },
+      { title: "Reviewed Book", authors: ["Re View"], isbn: null, addedOn: null },
     ],
     skipped: { notOwned: 1, notPhysical: 2, noTitle: 1 },
   });
 });
 
-test("a kept row has exactly title, authors, and isbn", () => {
-  for (const row of rowsOf(FIXTURE)) expect(Object.keys(row).sort()).toEqual(["authors", "isbn", "title"]);
+test("a kept row has exactly title, authors, isbn and addedOn", () => {
+  for (const row of rowsOf(FIXTURE)) expect(Object.keys(row).sort()).toEqual(["addedOn", "authors", "isbn", "title"]);
 });
 
 test("nothing from a review, rating, or date survives", () => {
@@ -43,7 +43,7 @@ test("an ISBN-10 becomes ISBN-13; a UID that isn't an ISBN becomes null", () => 
 
 test("columns are found by name in any order and case", () => {
   const text = "owned?, FORMAT ,authors,title,isbn/uid\nyes,Paperback,A B,Some Book,0306406152\n";
-  expect(rowsOf(text)).toEqual([{ title: "Some Book", authors: ["A B"], isbn: "9780306406157" }]);
+  expect(rowsOf(text)).toEqual([{ title: "Some Book", authors: ["A B"], isbn: "9780306406157", addedOn: null }]);
 });
 
 test("a file without the StoryGraph columns names what is missing", () => {
@@ -58,6 +58,7 @@ test("chunks hold at most 20 rows and 12000 UTF-8 bytes of JSON each, in order, 
     title: i % 2 === 0 ? "本".repeat(300) : `Book ${i}`,
     authors: i % 2 === 0 ? ["著".repeat(100)] : ["An Author"],
     isbn: i % 2 === 0 ? "9780306406157" : null,
+    addedOn: null,
   }));
   const chunks = chunkRows(rows);
   expect(chunks.flat()).toEqual(rows);
@@ -71,7 +72,7 @@ test("chunks hold at most 20 rows and 12000 UTF-8 bytes of JSON each, in order, 
 });
 
 test("a row too big for any chunk still travels alone, and no rows means no chunks", () => {
-  const big: ImportRow = { title: "x".repeat(200), authors: [], isbn: null };
+  const big: ImportRow = { title: "x".repeat(200), authors: [], isbn: null, addedOn: null };
   expect(chunkRows([big, big], 20, 100)).toEqual([[big], [big]]);
   expect(chunkRows([])).toEqual([]);
 });
@@ -83,7 +84,7 @@ test("a line holding only whitespace is not a book and is not counted", () => {
 });
 
 test("the byte bound holds at exactly maxBytes and gives way at one byte less", () => {
-  const row: ImportRow = { title: "Dune", authors: ["Frank Herbert"], isbn: null };
+  const row: ImportRow = { title: "Dune", authors: ["Frank Herbert"], isbn: null, addedOn: null };
   const exact = new TextEncoder().encode(JSON.stringify({ collectionId: "x".repeat(36), rows: [row, row] })).length;
   expect(chunkRows([row, row], 20, exact)).toEqual([[row, row]]);
   expect(chunkRows([row, row], 20, exact - 1)).toEqual([[row], [row]]);

@@ -28,7 +28,7 @@ async function choose(user: ReturnType<typeof setupUser>, text: BlobPart = FIXTU
   await user.upload(screen.getByLabelText(/StoryGraph export/), new File([text], "export.csv", { type: "text/csv" }));
 }
 const show = () => render(<Import member={me} returnTo="/import" />);
-const ok = (added: number, skipped = 0) => ({ added, skipped });
+const ok = (added: number, skipped = 0) => ({ added, skipped, dated: 0 });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -66,7 +66,7 @@ test("Import sends each chunk once, in order, about a second apart, and no reque
   for (let i = 1; i < stamps.length; i++) expect(stamps[i] - stamps[i - 1]).toBeGreaterThanOrEqual(1000);
   const sent = JSON.stringify(calls);
   for (const s of [REVIEW_SENTINEL, RATING, DATE_READ, "Translator", "hardcover"]) expect(sent).not.toContain(s);
-  for (const [, rows] of calls) for (const r of rows) expect(Object.keys(r).sort()).toEqual(["authors", "isbn", "title"]);
+  for (const [, rows] of calls) for (const r of rows) expect(Object.keys(r).sort()).toEqual(["addedOn", "authors", "isbn", "title"]);
   expect(screen.getByText(/0 were already in your books/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Home library/ })).toHaveAttribute("href", "/collections/k1");
 });
@@ -84,7 +84,7 @@ test("rows listed twice in the file are counted apart from books already held", 
 
 test("progress reads Added <a> of <n> while running", async () => {
   collections([home]);
-  let release: (v: { added: number; skipped: number }) => void = () => {};
+  let release: (v: { added: number; skipped: number; dated: number }) => void = () => {};
   vi.mocked(api.importRows).mockImplementationOnce(() => new Promise((r) => (release = r)));
   vi.mocked(api.importRows).mockResolvedValue(ok(11));
   const user = setupUser();

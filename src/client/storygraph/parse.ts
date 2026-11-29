@@ -45,8 +45,8 @@ export function parseExport(text: string): ParseResult {
       skipped.noTitle++;
       continue;
     }
-    // Built from three named fields only: nothing else in the record can reach a request.
-    rows.push({ title: facts.title, authors: facts.authors, isbn: toIsbn13(cell("isbn")) });
+    // Built from named fields only: nothing else in the record can reach a request. addedOn is parsed in a later change.
+    rows.push({ title: facts.title, authors: facts.authors, isbn: toIsbn13(cell("isbn")), addedOn: null });
   }
   return { ok: true, rows, skipped };
 }

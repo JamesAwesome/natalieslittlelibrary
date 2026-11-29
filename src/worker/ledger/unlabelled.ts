@@ -1,3 +1,4 @@
+import { addedOnToMs, cleanAddedOn } from "../../shared/addedOn";
 import { cleanBookFacts } from "../../shared/bookFacts";
 import { toIsbn13 } from "../../shared/isbn";
 import { parseLabelLink } from "../../shared/labelCode";
@@ -49,7 +50,7 @@ export async function oldestUnlabelledFor(db: D1Database, ownerId: string, isbn:
 
 type Enrich = { isbn: string; facts: NonNullable<ReturnType<typeof cleanBookFacts>> };
 
-type CleanRow = { title: string; authors: string[]; isbn: string | null };
+type CleanRow = { title: string; authors: string[]; isbn: string | null; addedOn: string | null };
 
 // A re-import skips copies the importer has, and those they had and gave up (gave away, let someone keep, or released),
 // so a book given away does not come back. Each is its own `from … where` (copy `c`, book `b`; bind the importer's id
@@ -58,12 +59,13 @@ const OWNS = "copies c join books b on b.id = c.book_id where c.owner_id = ?";
 const GAVE_UP = `events e join copies c on c.id = e.copy_id join books b on b.id = c.book_id
   where e.actor_id = ? and e.type in ('given', 'approved', 'released')`;
 
-function cleanRows(rows: unknown): CleanRow[] | null {
+// A missing or junk addedOn (an older client sends none) is null and never rejects the chunk.
+function cleanRows(rows: unknown, nowMs: number): CleanRow[] | null {
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > MAX_BATCH) return null;
   const out: CleanRow[] = [];
   for (const r of rows as unknown[]) {
     if (typeof r !== "object" || r === null) return null;
-    const { title, authors, isbn } = r as Record<string, unknown>;
+    const { title, authors, isbn, addedOn } = r as Record<string, unknown>;
     const t = cleanText(title, MAX_TITLE);
     if (t === null || !Array.isArray(authors) || authors.length > MAX_AUTHORS) return null;
     const a = authors.map((x) => cleanText(x, MAX_AUTHOR));
@@ -73,7 +75,7 @@ function cleanRows(rows: unknown): CleanRow[] | null {
       n = typeof isbn === "string" ? toIsbn13(isbn) : null;
       if (n === null) return null;
     }
-    out.push({ title: t, authors: a as string[], isbn: n });
+    out.push({ title: t, authors: a as string[], isbn: n, addedOn: cleanAddedOn(addedOn, nowMs) });
   }
   return out;
 }
@@ -97,7 +99,7 @@ export function createUnlabelled(
 
   async function importCopies(owner: Member, input: { collectionId: string | null; rows: ImportRow[] }): Promise<ImportResult | Rejection> {
     if (typeof input !== "object" || input === null) return { rejected: "invalid" };
-    const rows = cleanRows(input.rows);
+    const rows = cleanRows(input.rows, now());
     const collectionId = input.collectionId ?? null;
     if (rows === null || (collectionId !== null && typeof collectionId !== "string")) return { rejected: "invalid" };
     if (collectionId !== null && !(await collectionIsTheirs(collectionId, owner.id))) return { rejected: "not-found" };
@@ -149,13 +151,30 @@ export function createUnlabelled(
         ? { sql: `exists ${DEFAULT_OF}`, binds: [owner.id], column: DEFAULT_OF }
         : { sql: "exists (select 1 from collections where id = ? and owner_id = ?)", binds: [collectionId, owner.id], column: "?" };
 
-    // Statements for a chunk of n rows: n * 3 (book, copy, event), plus the two of ensureDefault when there is no chosen
-    // collection; at most 3 * 20 + 2 = 62, and a D1 batch is one query toward the 50 per invocation. Bound parameters:
-    // a book insert takes at most 6 + 1 + 2 + 10 = 19, a copy insert 7 + 1 + 2 + 10 + 1 = 21 (a named destination adds one
-    // more to each), an event 4; the widest is 22, well under 100.
+    // Statements for a chunk of n rows: n * 4 (date fill, book, copy, event), plus the two of ensureDefault when there is no
+    // chosen collection; at most 4 * 20 + 2 = 82. A D1 batch is one query, and the limits page names no cap on statements
+    // in it. Bound parameters: a book insert takes at most 6 + 1 + 2 + 10 = 19, a copy insert 8 + 1 + 2 + 10 + 1 = 22
+    // (a named destination adds one more to each), an event 4, a date fill 1 + 3 + 4 = 8; the widest is 23, well
+    // under 100.
     const statements: D1PreparedStatement[] = [];
     if (collectionId === null) statements.push(...ensureDefault(db, owner.id, at));
     const copyAt: number[] = [];
+    const fillAt: number[] = [];
+    // A re-import fills in a missing Date Added on a copy the importer still owns (not one it gave away), and only if it
+    // has none. These go first, for every row, so a copy a row is about to add is never also "filled".
+    for (const row of rows) {
+      if (row.addedOn === null) continue;
+      const match =
+        row.isbn !== null
+          ? { sql: "(b.isbn = ? or c.import_isbn = ? or (b.isbn is null and b.title = ? and b.authors = ?))", binds: [row.isbn, row.isbn, row.title, JSON.stringify(row.authors)] }
+          : { sql: "b.title = ? and b.authors = ?", binds: [row.title, JSON.stringify(row.authors)] };
+      fillAt.push(statements.length);
+      statements.push(
+        db
+          .prepare(`update copies set added_at = ? where added_at is null and owner_id = ? and ${ACTIVE} and id in (select c.id from ${OWNS} and ${match.sql})`)
+          .bind(addedOnToMs(row.addedOn), owner.id, owner.id, owner.id, ...match.binds),
+      );
+    }
     for (const row of rows) {
       const authorsJson = JSON.stringify(row.authors);
       // Skip a row the importer already has or gave up: by ISBN where the row has one, and by exact title and authors on a
@@ -205,11 +224,11 @@ export function createUnlabelled(
       statements.push(
         db
           .prepare(
-            `insert into copies (id, book_id, owner_id, holder_member_id, collection_id, created_at, import_isbn)
-             select ?, ${book.ref}, ?, ?, ${dest.column}, ?, ?
+            `insert into copies (id, book_id, owner_id, holder_member_id, collection_id, created_at, import_isbn, added_at)
+             select ?, ${book.ref}, ?, ?, ${dest.column}, ?, ?, ?
              where ${guard} and exists (select 1 from books where ${book.exists})`,
           )
-          .bind(copyId, book.bind, owner.id, owner.id, collectionId === null ? owner.id : collectionId, at, row.isbn, ...guardBinds, book.bind),
+          .bind(copyId, book.bind, owner.id, owner.id, collectionId === null ? owner.id : collectionId, at, row.isbn, row.addedOn === null ? null : addedOnToMs(row.addedOn), ...guardBinds, book.bind),
       );
       statements.push(
         db
@@ -224,7 +243,8 @@ export function createUnlabelled(
       if (!(await isActive(owner.id))) return { rejected: "not-allowed" };
       if (collectionId !== null && !(await collectionIsTheirs(collectionId, owner.id))) return { rejected: "not-found" };
     }
-    return { added, skipped: rows.length - added };
+    const dated = fillAt.reduce((n, i) => n + results[i].meta.changes, 0);
+    return { added, skipped: rows.length - added, dated };
   }
 
   // Binds the label to the owner's copy. Both statements carry the whole state the decision was made against: the label
