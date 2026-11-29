@@ -27,11 +27,13 @@
 
 /* A fixed 160 by 240 box, before and after the image loads, so nothing below it ever moves.
    Once loaded, the cover keeps its own proportions inside the box, bottom-aligned and centred, and the shadow and corners
-   move from the box to the image. A full-size Open Library cover fills the box; a small Google one sits at its own size. */
+   move from the box to the image. A full-size Open Library cover fills the box; a small Google one sits at its own size.
+   The height is set, not derived from aspect-ratio: WebKit treats a ratio-derived height as indefinite, so the image's
+   max-height: 100% did nothing there and the box grew to the image (about 246px), moving the title below. */
 .cover-hero {
   width: 160px;
   max-width: 100%;
-  aspect-ratio: 2 / 3;
+  height: 240px;
 }
 
 .cover-hero[data-ready] {
