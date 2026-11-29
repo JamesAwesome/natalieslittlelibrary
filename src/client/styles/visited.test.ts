@@ -6,6 +6,8 @@ import { expect, test } from "vitest";
 test.each([
   ["shell.css", /\.tab-bar \.tab:visited/],
   ["me.css", /\.me-tools a:visited/],
+  ["me.css", /\.me-tiles a\.me-tile:visited/],
+  ["me.css", /\.me-stats \.me-travelled:visited/],
   ["wall.css", /\.wall a\.wall-link:visited/],
   ["wall.css", /\.wall-menu a\.wall-menu-item:visited/],
   ["book.css", /\.copy-page \.book-row:visited/],

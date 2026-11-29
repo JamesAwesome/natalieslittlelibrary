@@ -4,6 +4,8 @@ import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Book, Cover, Name, type CoverSize } from "../screens/BookCard";
 import { BookBack, Copy, PublicBook } from "../screens/CopyPage";
+import { MeTools } from "../screens/Me";
+import { MeStats } from "../screens/MeStats";
 import { FriendRows } from "../screens/Members";
 import { TabBar } from "../TabBar";
 import "../styles/index.css";
@@ -14,7 +16,8 @@ import { useLoaded } from "../screens/useLoaded";
 import type { CopyView, ShelfItem } from "../../shared/types";
 import { tabRoot, type Tab } from "../shell";
 import {
-  BOOK_COLLECTIONS, BOOK_FRIEND, BOOK_GOOGLE, BOOK_GOOGLE_SHORT, BOOK_LONG, BOOK_OWNER, BOOK_OWNERLESS, BOOK_VIEWER, FAILED, FAILED_LONG, LOADED, LONG_TITLE, NO_COVER, NO_COVER_LONG,
+  BOOK_COLLECTIONS, BOOK_FRIEND, BOOK_GOOGLE, BOOK_GOOGLE_SHORT, BOOK_LONG, BOOK_OWNER, BOOK_OWNERLESS, BOOK_VIEWER, FAILED, FAILED_LONG, LOADED, LONG_TITLE,
+  ME_EMPTY, ME_FULL, NO_COVER, NO_COVER_LONG,
   WALL, WALL_COLLECTIONS, type FixtureBook,
 } from "./fixtures";
 
@@ -203,6 +206,18 @@ function BookView() {
   );
 }
 
+// Me as it is once the stats have landed: &v=empty shows a member with nothing yet, else the full ledger.
+function MeView() {
+  document.getElementById("root")?.classList.add("has-tab-bar");
+  const stats = new URLSearchParams(location.search).get("v") === "empty" ? ME_EMPTY : ME_FULL;
+  return (
+    <>
+      <main><div className="me-page"><h1>Me</h1><MeStats stats={stats} /><MeTools onLogout={() => {}} /></div></main>
+      <TabBar active="me" />
+    </>
+  );
+}
+
 // The shared form controls in every state, as the tool screens use them.
 function FormsView() {
   const focused = useRef<HTMLInputElement>(null);
@@ -231,7 +246,7 @@ function FormsView() {
   );
 }
 
-const VIEWS: Record<string, () => React.JSX.Element> = { book: BookView, friends: FriendsView, covers: Covers, tabbar: TabBarView, wall: WallView, forms: FormsView };
+const VIEWS: Record<string, () => React.JSX.Element> = { book: BookView, friends: FriendsView, covers: Covers, tabbar: TabBarView, wall: WallView, forms: FormsView, me: MeView };
 const name = new URLSearchParams(location.search).get("view") ?? "";
 const View = VIEWS[name];
 

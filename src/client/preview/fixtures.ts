@@ -1,6 +1,6 @@
 // Development only: public-domain books with real Open Library cover URLs, so the preview needs no API.
 // Cover ids are those of common modern editions, in the /b/id/ form the app stores; none of this is anyone's reading data.
-import type { CollectionRef, CollectionSummary, CopyView, Holder, Person, ShelfItem } from "../../shared/types";
+import type { CollectionRef, CollectionSummary, CopyView, Holder, MyStats, Person, ShelfItem } from "../../shared/types";
 
 const ol = (id: number) => `https://covers.openlibrary.org/b/id/${id}-M.jpg`;
 
@@ -113,3 +113,25 @@ const googleSized = (h: number) => `data:image/svg+xml,${encodeURIComponent(
 )}`;
 export const BOOK_GOOGLE: CopyView = { ...BOOK_FRIEND, book: { ...BOOK_FRIEND.book, title: "Emma", coverUrl: googleSized(192) } };
 export const BOOK_GOOGLE_SHORT: CopyView = { ...BOOK_FRIEND, book: { ...BOOK_FRIEND.book, title: "Emma", coverUrl: googleSized(160) } };
+
+// Me: a long-standing member with four-digit numbers, the longest collection name, a removed top borrower and a
+// 90-character most-travelled title, so the ledger is pushed as far as it goes; and a member with nothing yet.
+export const ME_FULL: MyStats = {
+  owned: 1247,
+  collections: [
+    { id: "k1", name: "Home library", count: 1031 }, { id: "k2", name: "Children’s shelf", count: 180 },
+    { id: "k3", name: WALL_COLLECTIONS[2].name, count: 36 }, { id: "k4", name: "Poetry", count: 0 },
+  ],
+  outNow: 16, holdingNow: 2, lentAllTime: 1031, borrowedAllTime: 214,
+  addedByYear: [4, 0, 12, 30, 22, 61, 48, 95, 160, 120, 88, 140, 212, 180, 75].map((count, i) => ({ year: 2012 + i, count })),
+  topAuthors: [{ name: "Charles Dickens", books: 14 }, { name: "Jane Austen", books: 6 }, { name: NO_COVER_LONG.authors[0], books: 4 }],
+  lentTo: 19,
+  topBorrower: { who: { kind: "member", person: sam }, loans: 48 },
+  topLender: { who: ann, loans: 25 },
+  mostTravelled: { copyId: "p8", book: { isbn: null, ...NO_COVER_LONG }, loans: 12 },
+  labelled: 1189,
+};
+export const ME_EMPTY: MyStats = {
+  owned: 0, collections: [{ id: "k1", name: "Home library", count: 0 }], outNow: 0, holdingNow: 0, lentAllTime: 0, borrowedAllTime: 0,
+  addedByYear: [], topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,
+};

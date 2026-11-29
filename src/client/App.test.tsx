@@ -16,6 +16,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.getMe).mockResolvedValue(null);
   vi.mocked(api.logout).mockResolvedValue();
+  // Me reads the stats on every visit; an empty member's answer keeps these tests about the shell.
+  vi.mocked(api.getMyStats).mockResolvedValue({
+    owned: 0, collections: [], outNow: 0, holdingNow: 0, lentAllTime: 0, borrowedAllTime: 0,
+    addedByYear: [], topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,
+  });
   reload.mockReset();
   assign.mockReset();
   vi.stubGlobal("location", { pathname: "/", search: "", hash: "", reload, assign });
