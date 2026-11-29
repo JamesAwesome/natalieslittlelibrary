@@ -283,6 +283,10 @@ Print labels · People · Import from StoryGraph · Sign out
   Most travelled; no qualifying authors means no Top authors. A member who
   owns nothing and has no history sees one friendly line linking to Pair,
   then the tools.
+- **A member who owns nothing but has history** (a borrower only) gets no
+  total, chart, authors or labels. In their place is one line, "You don't
+  own any books here yet", linking to Pair, then their non-zero tiles and
+  Friends **(call)**.
 - **Below a rule**, More's tools as they are now (Print labels, People,
   Import from StoryGraph) and Sign out with its notice.
 - **Loading and errors** follow the existing `useLoaded` pattern. The stats
