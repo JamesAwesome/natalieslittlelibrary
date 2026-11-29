@@ -116,6 +116,16 @@ export const BOOK_GOOGLE_SHORT: CopyView = { ...BOOK_FRIEND, book: { ...BOOK_FRI
 
 // Me: a long-standing member with four-digit numbers, the longest collection name, a removed top borrower and a
 // 90-character most-travelled title, so the ledger is pushed as far as it goes; and a member with nothing yet.
+// Each year's count spread over a few months, so the months of a year add up to the year.
+const monthsOf = (years: { year: number; count: number }[]): MyStats["addedByMonth"] =>
+  years.flatMap(({ year, count }) => {
+    const months = [3, 7, 11].slice(0, Math.min(3, count));
+    return months.map((month, i) => ({
+      year, month, count: Math.floor(count / months.length) + (i < count % months.length ? 1 : 0),
+    }));
+  });
+const FULL_YEARS = [4, 0, 12, 30, 22, 61, 48, 95, 160, 120, 88, 140, 212, 180, 75].map((count, i) => ({ year: 2012 + i, count }));
+const FEW_YEARS = [{ year: 2024, count: 2 }, { year: 2025, count: 38 }, { year: 2026, count: 21 }];
 export const ME_FULL: MyStats = {
   owned: 1247,
   collections: [
@@ -123,7 +133,7 @@ export const ME_FULL: MyStats = {
     { id: "k3", name: WALL_COLLECTIONS[2].name, count: 36 }, { id: "k4", name: "Poetry", count: 0 },
   ],
   outNow: 16, holdingNow: 2, lentAllTime: 1031, borrowedAllTime: 214,
-  addedByYear: [4, 0, 12, 30, 22, 61, 48, 95, 160, 120, 88, 140, 212, 180, 75].map((count, i) => ({ year: 2012 + i, count })),
+  addedByYear: FULL_YEARS, addedByMonth: monthsOf(FULL_YEARS),
   topAuthors: [{ name: "Charles Dickens", books: 14 }, { name: "Jane Austen", books: 6 }, { name: NO_COVER_LONG.authors[0], books: 4 }],
   lentTo: 19,
   topBorrower: { who: { kind: "member", person: sam }, loans: 48 },
@@ -134,9 +144,9 @@ export const ME_FULL: MyStats = {
 // Three years of books, the common case: the year labels must sit under the first and last bar.
 export const ME_FEW: MyStats = {
   ...ME_FULL, owned: 61, collections: [{ id: "k1", name: "Home", count: 41 }, { id: "k4", name: "Poetry", count: 20 }],
-  addedByYear: [{ year: 2024, count: 2 }, { year: 2025, count: 38 }, { year: 2026, count: 21 }], labelled: 40,
+  addedByYear: FEW_YEARS, addedByMonth: monthsOf(FEW_YEARS), labelled: 40,
 };
 export const ME_EMPTY: MyStats = {
   owned: 0, collections: [{ id: "k1", name: "Home library", count: 0 }], outNow: 0, holdingNow: 0, lentAllTime: 0, borrowedAllTime: 0,
-  addedByYear: [], topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,
+  addedByYear: [], addedByMonth: [], topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,
 };

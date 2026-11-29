@@ -207,14 +207,14 @@ function BookView() {
 }
 
 // Me as it is once the stats have landed: &v=empty shows a member with nothing yet, &v=few three years of books, else
-// the full ledger.
+// the full ledger. &chart=monthly opens the growth chart on Monthly.
 function MeView() {
   document.getElementById("root")?.classList.add("has-tab-bar");
   const v = new URLSearchParams(location.search).get("v");
   const stats = v === "empty" ? ME_EMPTY : v === "few" ? ME_FEW : ME_FULL;
   return (
     <>
-      <main><div className="me-page"><h1>Me</h1><MeStats stats={stats} /><MeTools onLogout={() => {}} /></div></main>
+      <main><div className="me-page"><h1>Me</h1><MeStats stats={stats} initialView={new URLSearchParams(location.search).get("chart") === "monthly" ? "monthly" : "yearly"} /><MeTools onLogout={() => {}} /></div></main>
       <TabBar active="me" />
     </>
   );
