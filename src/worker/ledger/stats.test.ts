@@ -218,11 +218,30 @@ test("a month at the edge of the year falls where its year does", async () => {
   await homeCopy(ledger);
   ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Last", "2025-12-31"), row("First", "2025-01-01")] }));
   const { addedByMonth, addedByYear } = await ledger.stats(natalie);
-  expect(addedByMonth).toContainEqual({ year: 2025, month: 12, count: 2 });
-  expect(addedByMonth).toContainEqual({ year: 2025, month: 1, count: 1 });
+  expect(addedByMonth).toEqual([{ year: 2025, month: 1, count: 1 }, { year: 2025, month: 12, count: 2 }]);
   for (const { year, count } of addedByYear) {
     expect(addedByMonth.filter((m) => m.year === year).reduce((n, m) => n + m.count, 0)).toBe(count);
   }
+});
+
+test("the months come out oldest first however the copies arrived", async () => {
+  const { ledger, clock } = clocked(Date.UTC(2026, 5, 1));
+  await homeCopy(ledger);
+  ok(await ledger.importCopies(natalie, {
+    collectionId: null,
+    rows: [row("A", "2025-10-05"), row("B", "2025-02-05"), row("C", "2021-02-05"), row("D", "2019-11-05")],
+  }));
+  ok(await ledger.importCopies(kim, { collectionId: null, rows: [row("Kim's", "2010-04-01")] }));
+  clock.at = Date.UTC(2026, 6, 15);
+  ok(await ledger.act(kim, { type: "give", copyId: await copyIdOf("Kim's"), to: natalie.id }));
+  expect((await ledger.stats(natalie)).addedByMonth).toEqual([
+    { year: 2019, month: 11, count: 1 },
+    { year: 2021, month: 2, count: 1 },
+    { year: 2025, month: 2, count: 1 },
+    { year: 2025, month: 10, count: 1 },
+    { year: 2026, month: 6, count: 1 },
+    { year: 2026, month: 7, count: 1 },
+  ]);
 });
 
 test("a given copy counts in the month it was given", async () => {
@@ -230,9 +249,7 @@ test("a given copy counts in the month it was given", async () => {
   ok(await ledger.importCopies(kim, { collectionId: null, rows: [row("Kim's", "2020-04-01")] }));
   clock.at = Date.UTC(2026, 6, 15);
   ok(await ledger.act(kim, { type: "give", copyId: await copyIdOf("Kim's"), to: natalie.id }));
-  const mine = (await ledger.stats(natalie)).addedByMonth;
-  expect(mine).toContainEqual({ year: 2026, month: 7, count: 1 });
-  expect(mine.some((m) => m.year === 2020)).toBe(false);
+  expect((await ledger.stats(natalie)).addedByMonth).toEqual([{ year: 2026, month: 7, count: 1 }]);
   expect((await ledger.stats(kim)).addedByMonth).toEqual([]);
 });
 

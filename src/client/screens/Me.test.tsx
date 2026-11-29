@@ -13,7 +13,7 @@ vi.mock("../api", async () => {
 const natalie = { id: "1", name: "Natalie", email: "n@example.com", pictureUrl: null, isAdmin: true };
 const stats: MyStats = {
   owned: 3, collections: [{ id: "k1", name: "Home", count: 3 }], outNow: 1, holdingNow: 0, lentAllTime: 1, borrowedAllTime: 0,
-  addedByYear: [{ year: 2026, count: 3 }], addedByMonth: [], topAuthors: [], lentTo: 1, topBorrower: null, topLender: null, mostTravelled: null, labelled: 2,
+  addedByYear: [{ year: 2026, count: 3 }], addedByMonth: [{ year: 2026, month: 11, count: 3 }], topAuthors: [], lentTo: 1, topBorrower: null, topLender: null, mostTravelled: null, labelled: 2,
 };
 const tools = [["Print labels", "/labels"], ["People", "/people"], ["Import from StoryGraph", "/import"]];
 const toolLinks = () => tools.map(([name]) => screen.queryByRole("link", { name }));
