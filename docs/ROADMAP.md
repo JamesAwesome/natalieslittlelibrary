@@ -121,6 +121,15 @@ built and released as v0.5.0 (2026-11-26): lending to a member or a named person
 requests and approval, release and take, the People page, and tombstones for
 removed members.
 
+Lending now waits for its button and tells who is on the app from who isn't
+(branch `lend-clarity`, not yet released). The lend box lists everyone before
+you type, "On the app" and "Not on the app", and a typed new name is its own
+"Add" choice. Phone checks for the maintainer: the lend box at 320px in light
+and dark, a long name wrapping, Go on the keyboard lending nothing until
+someone is picked, a book lent to a member and to a named person, open Lend:
+does the keyboard cover the list?, and pick someone far down a long list: the
+Lend button is still in reach.
+
 Loan to a named person without an account. Give to a member. Request and
 approve ownership. Release. Replace a label.
 

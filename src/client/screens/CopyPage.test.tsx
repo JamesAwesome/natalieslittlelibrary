@@ -262,7 +262,7 @@ test("Lend opens the lend box and lendCopy's answer is shown", async () => {
   show();
   await userEvent.click(await screen.findByRole("button", { name: "Lend" }));
   await userEvent.type(screen.getByRole("textbox"), "Zed");
-  await userEvent.click(await screen.findByRole("button", { name: 'Lend to "Zed"' }));
+  await userEvent.click(await screen.findByRole("button", { name: "Lend to Zed (not on the app)" }));
   expect(api.lendCopy).toHaveBeenCalledExactlyOnceWith("c1", { name: "Zed" });
   expect(await screen.findByText(line("With Zed"))).toBeInTheDocument();
 });
@@ -274,8 +274,8 @@ test("the lend box does not suggest the member who holds the copy", async () => 
   show();
   await userEvent.click(await screen.findByRole("button", { name: "Lend" }));
   await userEvent.type(screen.getByRole("textbox"), "Bo");
-  expect(await screen.findByRole("button", { name: 'Lend to "Bo"' })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Bob member" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Lend to Bo (not on the app)" })).toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: /^Bob\b/ })).not.toBeInTheDocument();
 });
 
 test("Give lists members, confirms by name, then gives", async () => {
@@ -416,7 +416,8 @@ test("a 403 not-allowed on Give and on Lend shows the changed notice and reloads
   expect(await screen.findByText("That's already changed. Here's where the book is now.")).toBeInTheDocument();
   await userEvent.click(await screen.findByRole("button", { name: "Lend" }));
   await userEvent.type(screen.getByRole("textbox"), "ki");
-  await userEvent.click(await screen.findByRole("button", { name: "Kim member" }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^Kim\b/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Lend to Kim" }));
   await waitFor(() => expect(api.lendCopy).toHaveBeenCalledWith("c1", { member: "4" }));
   expect(api.getLabel).toHaveBeenCalledTimes(3);
 });

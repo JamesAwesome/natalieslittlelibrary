@@ -72,7 +72,7 @@ export function BookBack({ href, label }: { href: string; label: string }) {
 }
 
 // The cover, centred, then the title and the authors. The title takes focus after an action, so it can be focused by script.
-function BookHead({ book }: { book: { title: string; authors: string[]; coverUrl: string | null } }) {
+export function BookHead({ book }: { book: { title: string; authors: string[]; coverUrl: string | null } }) {
   return (
     <div className="book-head">
       <Cover url={book.coverUrl} title={book.title} authors={book.authors} size="hero" />
@@ -185,8 +185,7 @@ export function Copy(props: {
       )}
       {step === "lend" && copy.owner && (
         <div className="book-flow">
-          <LendBox ownerId={copy.owner.id} holder={copy.holder} busy={busy} onLend={onLend} />
-          <button type="button" className="secondary" onClick={close}>Cancel</button>
+          <LendBox ownerId={copy.owner.id} holder={copy.holder} busy={busy} onLend={onLend} onCancel={close} />
         </div>
       )}
       {step === "give" && giveTo === undefined && (

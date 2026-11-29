@@ -161,7 +161,7 @@
   margin: var(--space-2) 0 0;
 }
 
-/* Who to lend or give to: plain rows, one line each. */
+/* Who to lend or give to: plain rows. */
 .lend-box ul,
 .book-choices {
   margin: var(--space-3) 0;
@@ -169,16 +169,11 @@
   list-style: none;
 }
 
-.lend-box ul:empty {
-  margin: 0 0 var(--space-3);
-}
-
 .lend-box li + li,
 .book-choices li + li {
   border-top: 1px solid var(--color-rule);
 }
 
-.copy-page .lend-box li button,
 .copy-page .book-choices li button {
   display: block;
   width: 100%;
@@ -192,9 +187,90 @@
   text-overflow: ellipsis;
 }
 
-.lend-box .tag {
-  margin-left: var(--space-1);
+/* Lend choices are radio rows: 44px at least, long names wrap, the picked row is shaded. */
+.lend-box li label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-2);
+  color: var(--color-ink);
+}
+
+.lend-box li label:has(input:checked) {
+  background: var(--color-paper-2);
+}
+
+.lend-box li input[type="radio"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.lend-box li label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Lend and Cancel sit under the box, above the choices. */
+.lend-actions {
+  /* Stays in view while a long list scrolls, so the pick can always be lent. Paper behind it, so rows do not show through. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) 0;
+  background: var(--color-paper);
+}
+
+.lend-actions button {
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The row's gap spaces the buttons; the shared .book-flow margin would indent a wrapped Cancel. */
+.lend-actions button + button {
+  margin: 0;
+}
+
+/* Keyboard focus in the lend list must land below the sticky Lend bar, not under it (5rem clears the bar's usual one-line height; a longer 11rem made clicks jump the list, and a long picked name that wraps the bar may overlap it).
+   Page-level: Chrome ignores a row's scroll-margin when an arrow key moves focus. Sets the top only; shell.css sets the bottom. */
+html:has(.lend-actions) {
+  scroll-padding-top: 5rem;
+}
+
+/* Focusing the input also brings the button row under it above the fixed tab bar (the bar's own padding is on html). */
+.lend-box input[type="text"] {
+  scroll-margin-bottom: 5rem;
+}
+
+/* Each row is the name, then a muted second line. */
+.lend-box .note {
+  display: block;
   color: var(--color-muted);
+}
+
+.lend-box h2 {
+  margin: var(--space-3) 0 0;
+  font-size: inherit;
+  color: var(--color-muted);
+}
+
+.lend-box .lend-group ul,
+.lend-box .lend-new {
+  margin: 0;
+}
+
+.lend-box .lend-new {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--color-rule);
 }
 
 /* The other actions: 48px rows with a hairline between and a chevron. Buttons and links look the same. */
