@@ -19,7 +19,7 @@
 - Monthly heading: "Added in {year}". Arrow buttons have the accessible names "Previous year" and "Next year". It opens on the last year of `addedByYear`. Previous is disabled on the first year, Next on the last.
 - Year total beside the heading: "{n} books" / "1 book". None for an empty year.
 - Empty year: "No books added in {year}." in place of the bars.
-- Bars: twelve, Jan–Dec, each with its initial `J F M A M J J A S O N D` under it, `aria-hidden`. Each year is scaled to its own busiest month. A non-zero month gets a 2px min-height.
+- Bars: twelve, Jan–Dec, each with its month number `1`–`12` under it, `aria-hidden` (changed from initials at the maintainer's request). Each year is scaled to its own busiest month. A non-zero month gets a 2px min-height.
 - Hidden table caption: "Books added each month in {year}". Twelve rows with full English month names (January … December) and counts.
 - At 320px the twelve bars and their initials fit the column with no horizontal scroll, each initial centred under its bar.
 - The yearly view's heading, table and markup stay as they are ("Added each year", "Books added each year").

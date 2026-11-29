@@ -27,7 +27,7 @@ The maintainer approved the design with approach 1.
 **Monthly view.**
 - The section heading reads "Added in 2025". On either side are ‹ and › buttons labelled "Previous year" and "Next year".
 - The view opens on the last year of `addedByYear`. That's the current year, unless a copy's date runs past it. ‹ is disabled on the first year of `addedByYear` and › on the last.
-- Twelve bars, January to December, each with its initial under it (J F M A M J J A S O N D). Months with no books, including those still to come this year, sit on the baseline. A month with a book or two still clears the baseline, as in the yearly chart.
+- Twelve bars, January to December, each with its month number (1 to 12) under it. Letters were tried first, and the maintainer found them messy. Months with no books, including those still to come this year, sit on the baseline. A month with a book or two still clears the baseline, as in the yearly chart.
 - Each year is drawn to its own busiest month. Beside the heading is the year's total ("143 books", "1 book"). It isn't shown for an empty year. (The approved sketch read "2025 · 143 books". The heading already names the year, so the total drops it.)
 - A year with no books shows "No books added in 2014." in place of the bars.
 - A visually hidden table, captioned "Books added each month in 2025", lists all twelve months by full name with their counts.
