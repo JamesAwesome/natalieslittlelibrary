@@ -8,6 +8,7 @@ import type {
   LabelView,
   LendTo,
   Member,
+  MyStats,
   Person,
   PersonSummary,
   RejectionReason,
@@ -120,6 +121,7 @@ export const listMembers = () => call<{ members: Person[] }>("/api/members");
 export const memberCollections = (memberId: string) =>
   call<{ owner: Person; collections: CollectionSummary[] }>(`/api/members/${id(memberId)}/collections`);
 export const getHolding = () => call<{ items: ShelfItem[] }>("/api/holding");
+export const getMyStats = () => call<MyStats>("/api/me/stats");
 export const getCandidates = (q: { isbn?: string; title?: string }) => {
   const params = new URLSearchParams();
   if (q.isbn !== undefined) params.set("isbn", q.isbn);

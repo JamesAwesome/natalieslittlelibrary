@@ -694,6 +694,7 @@ const EVERY_NEW_ROUTE: [string, string][] = [
   ["GET", "/api/members"],
   ["GET", "/api/members/x/collections"],
   ["GET", "/api/holding"],
+  ["GET", "/api/me/stats"],
   ["GET", "/api/copies/candidates?isbn=9780306406157"],
   ["GET", "/api/copies/x"],
   ["POST", "/api/copies/x/move"],
@@ -1098,7 +1099,7 @@ test("an import whose lookup is unavailable is 503 and writes nothing", async ()
   }
 });
 
-test("no collections, shelf, holding, candidates, or copy-by-id answer contains a label code or an @, but the owner's ownerCode", async () => {
+test("no collections, shelf, holding, stats, candidates, or copy-by-id answer contains a label code or an @, but the owner's ownerCode", async () => {
   const nat = await signInAs(env.DB, natalie);
   const s = await signInAs(env.DB, sam);
   const { labels } = (await (await send("POST", "/api/labels", nat.cookie, { count: 2 })).json()) as { labels: { code: string }[] };
@@ -1108,7 +1109,7 @@ test("no collections, shelf, holding, candidates, or copy-by-id answer contains 
   await send("POST", `/api/labels/${code}/claim`, s.cookie);
   const mine = (await (await get("/api/collections/mine", nat.cookie)).json()) as { collections: { id: string }[] };
   const paths = [
-    "/api/collections/mine", `/api/collections/${mine.collections[0].id}`, "/api/holding", "/api/members",
+    "/api/collections/mine", `/api/collections/${mine.collections[0].id}`, "/api/holding", "/api/me/stats", "/api/members",
     `/api/members/${nat.member.id}/collections`, `/api/copies/${added.copyId}`, "/api/copies/candidates?title=Unlabelled",
   ];
   const copyById = `/api/copies/${added.copyId}`;
@@ -1128,6 +1129,23 @@ test("no collections, shelf, holding, candidates, or copy-by-id answer contains 
       expect(text, path).not.toContain("@");
     }
   }
+});
+
+test("GET /api/me/stats answers the signed-in member's numbers", async () => {
+  const nat = await signInAs(env.DB, natalie);
+  const s = await signInAs(env.DB, sam);
+  const { labels } = (await (await send("POST", "/api/labels", nat.cookie, { count: 1 })).json()) as { labels: { code: string }[] };
+  await send("POST", "/api/copies", nat.cookie, { code: labels[0].code, title: "The Hobbit", authors: ["Tolkien"] });
+  await send("POST", `/api/labels/${labels[0].code}/claim`, s.cookie);
+  const res = await get("/api/me/stats", nat.cookie);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({
+    owned: 1, outNow: 1, holdingNow: 0, lentAllTime: 1, borrowedAllTime: 0, lentTo: 1, labelled: 1, topAuthors: [], topLender: null,
+    collections: [{ name: expect.any(String), count: 1 }],
+    topBorrower: { who: { kind: "member", person: { id: s.member.id, name: s.member.name } }, loans: 1 },
+    mostTravelled: { book: { title: "The Hobbit", authors: ["Tolkien"] }, loans: 1 },
+  });
+  expect(((await (await get("/api/me/stats", s.cookie)).json()) as { holdingNow: number; borrowedAllTime: number })).toMatchObject({ holdingNow: 1, borrowedAllTime: 1 });
 });
 
 test("candidates needs an isbn or a title, and a copy id that cannot exist is 404", async () => {
