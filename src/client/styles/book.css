@@ -192,6 +192,42 @@
   text-overflow: ellipsis;
 }
 
+/* Lend choices are radio rows: 44px at least, long names wrap, the picked row is shaded. */
+.lend-box li label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-2);
+  color: var(--color-ink);
+}
+
+.lend-box li label:has(input:checked) {
+  background: var(--color-paper-2);
+}
+
+.lend-box li input[type="radio"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+.lend-box li label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Lend and Cancel sit under the box, above the choices. */
+.lend-actions {
+  margin: var(--space-3) 0 0;
+}
+
+.lend-actions button + button {
+  margin-left: var(--space-2);
+}
+
 .lend-box .tag {
   margin-left: var(--space-1);
   color: var(--color-muted);

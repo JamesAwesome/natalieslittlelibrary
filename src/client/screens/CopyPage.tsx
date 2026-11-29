@@ -185,8 +185,7 @@ export function Copy(props: {
       )}
       {step === "lend" && copy.owner && (
         <div className="book-flow">
-          <LendBox ownerId={copy.owner.id} holder={copy.holder} busy={busy} onLend={onLend} />
-          <button type="button" className="secondary" onClick={close}>Cancel</button>
+          <LendBox ownerId={copy.owner.id} holder={copy.holder} busy={busy} onLend={onLend} onCancel={close} />
         </div>
       )}
       {step === "give" && giveTo === undefined && (

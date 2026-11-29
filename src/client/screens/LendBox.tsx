@@ -4,7 +4,7 @@ import { listMembers, listPeople } from "../api";
 import { cleanName } from "../../shared/name";
 import { Name } from "./BookCard";
 
-type Choice = { key: string; label: string; tag: string; to: LendTo };
+type Choice = { key: string; label: string; tag: string; to: LendTo; isNew?: boolean };
 type Loaded = { members: Person[]; unlinked: { id: string; name: string }[]; linked: { name: string; member: Person }[] };
 
 const fold = (s: string) => s.normalize("NFC").toLowerCase();
@@ -12,8 +12,9 @@ const keyOf = (name: string) => cleanName(name)?.key ?? name.trim().normalize("N
 
 // Who a book can be lent to: the owner's own people, the other members, or any name typed.
 // The copy's current holder is never suggested: lending a book to whoever has it is refused.
-export function LendBox({ ownerId, holder, onLend, busy }: { ownerId: string; holder: Holder | null; onLend: (to: LendTo) => void; busy: boolean }) {
+export function LendBox({ ownerId, holder, onLend, onCancel, busy }: { ownerId: string; holder: Holder | null; onLend: (to: LendTo) => void; onCancel: () => void; busy: boolean }) {
   const [typed, setTyped] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
   const holderMember = holder?.kind === "member" ? holder.person.id : null;
@@ -62,13 +63,20 @@ export function LendBox({ ownerId, holder, onLend, busy }: { ownerId: string; ho
 
   const offerTyped = clean !== null && !taken;
 
-  // Enter (the phone keyboard's Go): the one suggestion that matches exactly, else the typed name when it is offered.
+  const suggestions = choices.length;
+  if (offerTyped) choices.push({ key: "new", label: clean.name, tag: "", to: { name: clean.name }, isNew: true });
+
+  // The pick is the manual one while its row is still listed; otherwise the one exact match, or the new name when nothing else is listed.
+  const exact = choices.slice(0, suggestions).filter((c) => fold(c.label) === needle);
+  const auto = exact.length === 1 ? exact[0] : suggestions === 0 && offerTyped ? choices[0] : undefined;
+  const pick = choices.find((c) => c.key === picked) ?? auto;
+  if (picked !== null && !choices.some((c) => c.key === picked)) setPicked(null); // a pick whose row left is forgotten, not revived
+
+  // The button or Enter (the phone keyboard's Go): lends to the pick, and only with one.
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    const exact = choices.filter((c) => fold(c.label) === needle);
-    if (exact.length === 1) onLend(exact[0].to);
-    else if (offerTyped) onLend({ name: clean.name });
+    if (busy || !pick) return;
+    onLend(pick.to);
   }
 
   return (
@@ -79,13 +87,19 @@ export function LendBox({ ownerId, holder, onLend, busy }: { ownerId: string; ho
       </label>
       {failed && <p>Couldn't load your people, but you can still type a name.</p>}
       {tooLong && <p>Names are up to 60 characters.</p>}
+      <div className="lend-actions">
+        <button type="submit" disabled={busy || !pick}>{busy ? "Lending…" : pick ? (pick.isNew ? `Lend to ${pick.label} (not on the app)` : `Lend to ${pick.label}`) : "Lend"}</button>
+        <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+      </div>
       <ul>
         {choices.map((c) => (
-          <li key={c.key}><button type="button" disabled={busy} onClick={() => onLend(c.to)}><Name>{c.label}</Name> <span className="tag">{c.tag}</span></button></li>
+          <li key={c.key}>
+            <label>
+              <input type="radio" name="lend-to" checked={pick?.key === c.key} disabled={busy} onChange={() => setPicked(c.key)} />
+              <span>{c.isNew ? `Lend to "${c.label}"` : <Name>{c.label}</Name>}{c.tag && <> <span className="tag">{c.tag}</span></>}</span>
+            </label>
+          </li>
         ))}
-        {offerTyped && (
-          <li><button type="button" disabled={busy} onClick={() => onLend({ name: clean.name })}>Lend to &quot;{clean.name}&quot;</button></li>
-        )}
       </ul>
     </form>
   );

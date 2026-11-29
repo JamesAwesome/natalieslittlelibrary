@@ -22,45 +22,113 @@ beforeEach(() => {
   vi.mocked(api.listPeople).mockResolvedValue({ people: [sarah, sasha] });
 });
 
-async function typed(text: string, onLend = vi.fn(), holder: Holder | null = null) {
-  render(<LendBox ownerId="1" holder={holder} onLend={onLend} busy={false} />);
+async function typed(text: string, onLend = vi.fn(), holder: Holder | null = null, onCancel = vi.fn()) {
+  render(<LendBox ownerId="1" holder={holder} onLend={onLend} onCancel={onCancel} busy={false} />);
   const box = await screen.findByRole("textbox");
   await act(async () => {});
   await userEvent.type(box, text);
   return onLend;
 }
 
+const radio = (name: RegExp) => screen.getByRole("radio", { name });
+const lendButton = (name: string | RegExp = "Lend") => screen.getByRole("button", { name });
+
 test("typing lists matching members and unlinked placeholders, not linked ones or the owner", async () => {
   await typed("sa");
-  expect(await screen.findByRole("button", { name: "Sam member" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Sarah lent before" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Sasha" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Natalie" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("radio", { name: /^Sam\b/ })).toBeInTheDocument();
+  expect(radio(/^Sarah\b/)).toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: /^Sasha\b/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: /^Natalie\b/ })).not.toBeInTheDocument();
 });
 
-test("offers Lend to the typed name when nothing matches exactly, and not when something does ignoring case", async () => {
+test("the rows are one radio group, so the arrow keys move within it", async () => {
   await typed("sa");
-  expect(await screen.findByRole("button", { name: 'Lend to "sa"' })).toBeInTheDocument();
+  const names = screen.getAllByRole("radio").map((r) => r.getAttribute("name"));
+  expect(names).toHaveLength(3);
+  expect(new Set(names).size).toBe(1);
 });
 
-test("no typed-name offer when a suggestion matches exactly, ignoring case and spaces at the ends", async () => {
+test("offers the typed name as a row when nothing matches exactly", async () => {
+  await typed("sa");
+  expect(await screen.findByRole("radio", { name: /^Lend to "sa"/ })).toBeInTheDocument();
+});
+
+test("no typed-name row when a suggestion matches exactly, ignoring case and spaces at the ends", async () => {
   await typed(" sARAH ");
-  await screen.findByRole("button", { name: "Sarah lent before" });
-  expect(screen.queryByRole("button", { name: /^Lend to "/ })).not.toBeInTheDocument();
+  await screen.findByRole("radio", { name: /^Sarah\b/ });
+  expect(screen.queryByRole("radio", { name: /^Lend to "/ })).not.toBeInTheDocument();
 });
 
-test("picking each calls onLend with a member, a person or a name", async () => {
+test("picking a row lends nothing until the button is pressed", async () => {
   const onLend = await typed("sa");
-  await userEvent.click(await screen.findByRole("button", { name: "Sam member" }));
-  await userEvent.click(screen.getByRole("button", { name: "Sarah lent before" }));
-  await userEvent.click(screen.getByRole("button", { name: 'Lend to "sa"' }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam\b/ }));
+  expect(onLend).not.toHaveBeenCalled();
+  expect(lendButton("Lend to Sam")).toBeEnabled();
+  await userEvent.click(lendButton("Lend to Sam"));
+  expect(onLend.mock.calls).toEqual([[{ member: "2" }]]);
+});
+
+test("picking each lends to a member, a person or a name", async () => {
+  const onLend = await typed("sa");
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam\b/ }));
+  await userEvent.click(lendButton("Lend to Sam"));
+  await userEvent.click(radio(/^Sarah\b/));
+  await userEvent.click(lendButton("Lend to Sarah"));
+  await userEvent.click(radio(/^Lend to "sa"/));
+  await userEvent.click(lendButton("Lend to sa (not on the app)"));
   expect(onLend.mock.calls).toEqual([[{ member: "2" }], [{ person: "p1" }], [{ name: "sa" }]]);
+});
+
+test("the button is a disabled Lend until someone is picked", async () => {
+  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={vi.fn()} busy={false} />);
+  expect(lendButton("Lend")).toBeDisabled();
+});
+
+test("Enter on a fragment with several matches lends nothing", async () => {
+  const onLend = await typed("sa{Enter}");
+  expect(onLend).not.toHaveBeenCalled();
+  expect(lendButton("Lend")).toBeDisabled();
+});
+
+test("Enter lends to the one exact match, ignoring case", async () => {
+  const onLend = await typed("sARAH{Enter}");
+  expect(onLend.mock.calls).toEqual([[{ person: "p1" }]]);
+});
+
+test("Enter on a name nothing matches lends to the new name", async () => {
+  const onLend = await typed("Zed");
+  expect(lendButton("Lend to Zed (not on the app)")).toBeEnabled();
+  await userEvent.type(screen.getByRole("textbox"), "{Enter}");
+  expect(onLend.mock.calls).toEqual([[{ name: "Zed" }]]);
+});
+
+test("Enter lends to a manual pick", async () => {
+  const onLend = await typed("sa");
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam\b/ }));
+  await userEvent.type(screen.getByRole("textbox"), "{Enter}");
+  expect(onLend.mock.calls).toEqual([[{ member: "2" }]]);
+});
+
+test("a pick that stops matching is cleared", async () => {
+  await typed("sa");
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam\b/ }));
+  expect(lendButton("Lend to Sam")).toBeEnabled();
+  await userEvent.type(screen.getByRole("textbox"), "r");
+  expect(lendButton("Lend")).toBeDisabled();
+});
+
+test("a cleared pick is not revived when its row matches again", async () => {
+  await typed("sa");
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam\b/ }));
+  await userEvent.type(screen.getByRole("textbox"), "r{Backspace}");
+  expect(lendButton("Lend")).toBeDisabled();
 });
 
 test("a name that is a linked placeholder offers its member instead of a new name", async () => {
   const onLend = await typed("sasha");
-  expect(screen.queryByRole("button", { name: /^Lend to "/ })).not.toBeInTheDocument();
-  await userEvent.click(await screen.findByRole("button", { name: "Kim member" }));
+  expect(screen.queryByRole("radio", { name: /^Lend to "/ })).not.toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("radio", { name: /^Kim\b/ }));
+  await userEvent.click(lendButton("Lend to Kim"));
   expect(onLend).toHaveBeenCalledWith({ member: "3" });
 });
 
@@ -68,89 +136,80 @@ test("a name that is a linked placeholder whose member is gone offers nothing", 
   vi.mocked(api.listPeople).mockResolvedValue({ people: [{ ...sasha, linked: { ...kim, removed: true } }] });
   await typed("sasha");
   await screen.findByRole("textbox");
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(lendButton("Lend")).toBeDisabled();
 });
 
 test("a failed suggestions load still allows typing a name", async () => {
   vi.mocked(api.listPeople).mockRejectedValue(new Error("down"));
   vi.mocked(api.listMembers).mockRejectedValue(new Error("down"));
   const onLend = vi.fn();
-  render(<LendBox ownerId="1" holder={null} onLend={onLend} busy={false} />);
+  render(<LendBox ownerId="1" holder={null} onLend={onLend} onCancel={vi.fn()} busy={false} />);
   await userEvent.type(screen.getByRole("textbox"), "Zed");
-  await userEvent.click(await screen.findByRole("button", { name: 'Lend to "Zed"' }));
+  await userEvent.click(await screen.findByRole("button", { name: "Lend to Zed (not on the app)" }));
   expect(onLend).toHaveBeenCalledWith({ name: "Zed" });
 });
 
-test("busy disables the choices", async () => {
-  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} busy />);
+test("busy shows Lending… and Enter does nothing", async () => {
+  const onLend = vi.fn();
+  const { rerender } = render(<LendBox ownerId="1" holder={null} onLend={onLend} onCancel={vi.fn()} busy={false} />);
   await userEvent.type(screen.getByRole("textbox"), "Zed");
-  expect(await screen.findByRole("button", { name: 'Lend to "Zed"' })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Lend to Zed (not on the app)" })).toBeEnabled();
+  rerender(<LendBox ownerId="1" holder={null} onLend={onLend} onCancel={vi.fn()} busy />);
+  expect(lendButton("Lending…")).toBeDisabled();
+  await userEvent.type(screen.getByRole("textbox"), "{Enter}");
+  expect(onLend).not.toHaveBeenCalled();
 });
 
-test("a member and a placeholder with the same name are told apart and lend to their own target", async () => {
+test("Cancel calls onCancel", async () => {
+  const onCancel = vi.fn();
+  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={onCancel} busy={false} />);
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(onCancel).toHaveBeenCalledOnce();
+});
+
+test("a member and a placeholder with the same name lend to their own target", async () => {
   vi.mocked(api.listPeople).mockResolvedValue({ people: [{ id: "p9", name: "Sam", linked: null, holding: [] }] });
   const onLend = await typed("sam");
-  await userEvent.click(await screen.findByRole("button", { name: "Sam member" }));
-  await userEvent.click(screen.getByRole("button", { name: "Sam lent before" }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam member/ }));
+  await userEvent.click(lendButton("Lend to Sam"));
+  await userEvent.click(radio(/^Sam lent before/));
+  await userEvent.click(lendButton("Lend to Sam"));
   expect(onLend.mock.calls).toEqual([[{ member: "2" }], [{ person: "p9" }]]);
 });
 
 test("a name over 60 characters says so and offers nothing", async () => {
   await typed("x".repeat(61));
   expect(await screen.findByText("Names are up to 60 characters.")).toBeInTheDocument();
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(lendButton("Lend")).toBeDisabled();
 });
 
 test("an NFD member name is suggested when typed as NFC", async () => {
   vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, { id: "5", name: "Jose\u0301", pictureUrl: null }] });
   const onLend = await typed("Jos\u00e9");
-  await userEvent.click(await screen.findByRole("button", { name: /^Jose\u0301 member$/ }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^Jose\u0301 member/ }));
+  await userEvent.click(lendButton(/^Lend to Jose\u0301/));
   expect(onLend).toHaveBeenCalledWith({ member: "5" });
 });
 
 test("the current holder is not suggested, member or placeholder", async () => {
   await typed("sa", vi.fn(), { kind: "member", person: sam });
-  await screen.findByRole("button", { name: "Sarah lent before" });
-  expect(screen.queryByRole("button", { name: "Sam member" })).not.toBeInTheDocument();
+  await screen.findByRole("radio", { name: /^Sarah\b/ });
+  expect(screen.queryByRole("radio", { name: /^Sam\b/ })).not.toBeInTheDocument();
   cleanup();
   await typed("sa", vi.fn(), { kind: "person", id: "p1", name: "Sarah" });
-  await screen.findByRole("button", { name: "Sam member" });
-  expect(screen.queryByRole("button", { name: "Sarah lent before" })).not.toBeInTheDocument();
+  await screen.findByRole("radio", { name: /^Sam\b/ });
+  expect(screen.queryByRole("radio", { name: /^Sarah\b/ })).not.toBeInTheDocument();
 });
 
 test("a holder who is a linked placeholder's member is not offered through the link either", async () => {
   await typed("sasha", vi.fn(), { kind: "member", person: kim });
   await screen.findByRole("textbox");
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
 });
 
 test("the input has focus when the box opens", async () => {
-  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} busy={false} />);
+  render(<LendBox ownerId="1" holder={null} onLend={vi.fn()} onCancel={vi.fn()} busy={false} />);
   expect(screen.getByRole("textbox")).toHaveFocus();
-});
-
-test("Enter picks the one exact match, ignoring case", async () => {
-  const onLend = await typed("sARAH{Enter}");
-  expect(onLend.mock.calls).toEqual([[{ person: "p1" }]]);
-});
-
-test("Enter on a name nothing matches exactly lends to the typed name", async () => {
-  const onLend = await typed("sa{Enter}");
-  expect(onLend.mock.calls).toEqual([[{ name: "sa" }]]);
-});
-
-test("Enter does nothing when two suggestions match exactly, or when nothing is offered", async () => {
-  vi.mocked(api.listPeople).mockResolvedValue({ people: [{ id: "p9", name: "Sam", linked: null, holding: [] }] });
-  const onLend = await typed("sam{Enter}");
-  expect(onLend).not.toHaveBeenCalled();
-  await userEvent.clear(screen.getByRole("textbox"));
-  await userEvent.type(screen.getByRole("textbox"), "{Enter}");
-  expect(onLend).not.toHaveBeenCalled();
-});
-
-test("Enter does nothing while busy", async () => {
-  const onLend = vi.fn();
-  render(<LendBox ownerId="1" holder={null} onLend={onLend} busy />);
-  await userEvent.type(screen.getByRole("textbox"), "Zed{Enter}");
-  expect(onLend).not.toHaveBeenCalled();
 });
