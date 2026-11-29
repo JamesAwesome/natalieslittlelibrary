@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import type { MyStats } from "../../shared/types";
 import { OUT_PEEK_HREF } from "../wall/memory";
 import { BookCount, Cover, holderLabel, Name, personLabel } from "./BookCard";
@@ -94,9 +94,12 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 // The growth chart: one bar per year, or one year at a time with a bar per month. It opens on Yearly and isn't remembered.
 function Growth({ years, months, initialView }: { years: MyStats["addedByYear"]; months: MyStats["addedByMonth"]; initialView: ChartView }) {
   const [view, setView] = useState<ChartView>(initialView);
-  const [at, setAt] = useState(Math.max(0, years.length - 1));
+  // The year the member stepped to; null is the last year, which is where Monthly opens.
+  const [chosen, setChosen] = useState<number | null>(null);
   if (years.length === 0) return null;
-  const year = years[Math.min(at, years.length - 1)].year;
+  const found = years.findIndex((y) => y.year === chosen);
+  const at = found >= 0 ? found : years.length - 1;
+  const year = years[at].year;
   return (
     <section className="me-section">
       <h2>{view === "yearly" ? "Added each year" : `Added in ${year}`}</h2>
@@ -105,7 +108,7 @@ function Growth({ years, months, initialView }: { years: MyStats["addedByYear"];
           <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{v === "yearly" ? "Yearly" : "Monthly"}</button>
         ))}
       </div>
-      {view === "yearly" ? <Years years={years} /> : <Months year={year} months={months} at={at} last={years.length - 1} onStep={setAt} />}
+      {view === "yearly" ? <Years years={years} /> : <Months years={years} months={months} at={at} onStep={(y) => setChosen(y)} />}
     </section>
   );
 }
@@ -127,29 +130,47 @@ function Years({ years }: { years: MyStats["addedByYear"] }) {
           {years.length > 1 && <span>{years[years.length - 1].year}</span>}
         </div>
       </div>
-      <table className="visually-hidden">
-        <caption>Books added each year</caption>
-        <thead><tr><th scope="col">Year</th><th scope="col">Books</th></tr></thead>
-        <tbody>
-          {years.map((y) => <tr key={y.year}><td>{y.year}</td><td>{y.count}</td></tr>)}
-        </tbody>
-      </table>
+      <div className="visually-hidden">
+        <table>
+          <caption>Books added each year</caption>
+          <thead><tr><th scope="col">Year</th><th scope="col">Books</th></tr></thead>
+          <tbody>
+            {years.map((y) => <tr key={y.year}><td>{y.year}</td><td>{y.count}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
 
 // One year, twelve months, each year drawn to its own busiest month. The arrows step through the years of addedByYear.
-function Months({ year, months, at, last, onStep }: { year: number; months: MyStats["addedByMonth"]; at: number; last: number; onStep: (at: number) => void }) {
-  const counts = MONTHS.map((_, i) => months.find((m) => m.year === year && m.month === i + 1)?.count ?? 0);
+function Months({ years, months, at, onStep }: { years: MyStats["addedByYear"]; months: MyStats["addedByMonth"]; at: number; onStep: (year: number) => void }) {
+  const prev = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const [note, setNote] = useState("");
+  const last = years.length - 1;
+  const year = years[at].year;
+  const countsOf = (y: number) => MONTHS.map((_, i) => months.find((m) => m.year === y && m.month === i + 1)?.count ?? 0);
+  const counts = countsOf(year);
   const total = counts.reduce((a, b) => a + b, 0);
   const max = Math.max(1, ...counts);
+  const step = (to: number) => {
+    const y = years[to].year;
+    const n = countsOf(y).reduce((a, b) => a + b, 0);
+    onStep(y);
+    setNote(n > 0 ? `${y}, ${count(n, "book")}` : `No books added in ${y}`);
+    // An arrow that reaches its end disables itself, which would drop focus to the page; hand it to the other one.
+    if (to <= 0) next.current?.focus();
+    else if (to >= last) prev.current?.focus();
+  };
   return (
     <>
       <div className="me-stepper">
-        <button type="button" aria-label="Previous year" disabled={at <= 0} onClick={() => onStep(at - 1)}>‹</button>
+        <button ref={prev} type="button" aria-label="Previous year" disabled={at <= 0} onClick={() => step(at - 1)}>‹</button>
         <span className="me-year-total">{total > 0 && count(total, "book")}</span>
-        <button type="button" aria-label="Next year" disabled={at >= last} onClick={() => onStep(at + 1)}>›</button>
+        <button ref={next} type="button" aria-label="Next year" disabled={at >= last} onClick={() => step(at + 1)}>›</button>
       </div>
+      <p className="visually-hidden" aria-live="polite">{note}</p>
       {total === 0 ? (
         <p className="me-lead">No books added in {year}.</p>
       ) : (
@@ -160,17 +181,19 @@ function Months({ year, months, at, last, onStep }: { year: number; months: MySt
             ))}
           </div>
           <div className="me-months" aria-hidden="true">
-            {MONTHS.map((m) => <span key={m}>{m[0]}</span>)}
+            {MONTHS.map((m, i) => <span key={m}>{i + 1}</span>)}
           </div>
         </div>
       )}
-      <table className="visually-hidden">
-        <caption>Books added each month in {year}</caption>
-        <thead><tr><th scope="col">Month</th><th scope="col">Books</th></tr></thead>
-        <tbody>
-          {MONTHS.map((m, i) => <tr key={m}><td>{m}</td><td>{counts[i]}</td></tr>)}
-        </tbody>
-      </table>
+      <div className="visually-hidden">
+        <table>
+          <caption>Books added each month in {year}</caption>
+          <thead><tr><th scope="col">Month</th><th scope="col">Books</th></tr></thead>
+          <tbody>
+            {MONTHS.map((m, i) => <tr key={m}><td>{m}</td><td>{counts[i]}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
