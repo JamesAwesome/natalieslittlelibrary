@@ -1,6 +1,5 @@
 import type { Member } from "../../shared/types";
 import { APP_NAME } from "../shell";
-import { Name } from "./BookCard";
 import { SignIn } from "./SignIn";
 
 const tools = [
@@ -9,7 +8,7 @@ const tools = [
   { href: "/import", label: "Import from StoryGraph" },
 ];
 
-export function More(props: {
+export function Me(props: {
   member: Member | null;
   returnTo: string;
   notice?: string;
@@ -26,15 +25,14 @@ export function More(props: {
     );
   }
   return (
-    <div className="more-page">
-      <h1>More</h1>
-      <p>Hi, <Name>{member.name}</Name></p>
-      <ul className="more-list">
+    <div className="me-page">
+      <h1>Me</h1>
+      <ul className="me-tools">
         {tools.map((t) => (
           <li key={t.href}><a href={t.href}>{t.label}</a></li>
         ))}
       </ul>
-      <div className="more-signout">
+      <div className="me-signout">
         {notice !== undefined && <p role="alert" className="refusal">{notice}</p>}
         <button type="button" disabled={busy} onClick={onLogout}>Sign out</button>
       </div>

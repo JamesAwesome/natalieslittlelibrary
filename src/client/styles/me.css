@@ -1,17 +1,17 @@
-.more-list {
+.me-tools {
   list-style: none;
   margin: var(--space-5) 0 0;
   padding: 0;
   border-top: 1px solid var(--color-rule);
 }
 
-.more-list li {
+.me-tools li {
   border-bottom: 1px solid var(--color-rule);
 }
 
 /* :visited too, or the base visited-link rule (higher specificity) recolours rows once followed. */
-.more-list a,
-.more-list a:visited {
+.me-tools a,
+.me-tools a:visited {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -21,6 +21,6 @@
   white-space: nowrap;
 }
 
-.more-signout {
+.me-signout {
   margin-top: var(--space-8);
 }

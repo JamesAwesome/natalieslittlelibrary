@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 import type { Route } from "./route";
 
-export type Tab = "books" | "holding" | "pair" | "friends" | "more";
+export type Tab = "books" | "holding" | "pair" | "friends" | "me";
 
 export const APP_NAME = "Natalie's Little Library";
 
@@ -10,7 +10,7 @@ export const tabRoot: Record<Tab, { href: string; label: string }> = {
   holding: { href: "/holding", label: "Holding" },
   pair: { href: "/pair", label: "Pair a book" },
   friends: { href: "/members", label: "Friends" },
-  more: { href: "/more", label: "More" },
+  me: { href: "/me", label: "Me" },
 };
 
 // Data-dependent routes (a copy, a shelf) have no tab of their own.
@@ -26,11 +26,12 @@ export function tabFor(route: Route): Tab | null {
       return "friends";
     case "pair":
       return "pair";
+    case "me":
     case "more":
     case "labels":
     case "import":
     case "people":
-      return "more";
+      return "me";
     case "copy":
     case "copy-by-id":
     case "shelf":

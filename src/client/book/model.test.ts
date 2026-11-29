@@ -59,7 +59,7 @@ describe("backFor", () => {
     expect(backFor(`${origin}/collections/k1`, origin, copy({ collection: null }), "books")).toEqual(tabRoot.books);
     expect(backFor(`${origin}/b/abc`, origin, copy(), "books")).toEqual(tabRoot.books);
     expect(backFor(`${origin}/pair?copy=c1`, origin, copy(), "books")).toEqual(tabRoot.books);
-    expect(backFor(`${origin}/members`, origin, copy(), "more")).toEqual(tabRoot.more);
+    expect(backFor(`${origin}/members`, origin, copy(), "me")).toEqual(tabRoot.me);
   });
 });
 
@@ -81,6 +81,6 @@ describe("storedBack", () => {
     expect(storedBack({ back: { href: "/members/9", label: "Ann’s books" } }, copy())).toBeNull();
     expect(storedBack({ back: { href: "/members/2", label: "Ann’s books" } }, copy({ owner: null }))).toBeNull();
     expect(storedBack({ back: { href: "/collections/k1", label: "Home library" } }, null)).toBeNull();
-    expect(storedBack({ back: tabRoot.more }, copy())).toBeNull();
+    expect(storedBack({ back: tabRoot.me }, copy())).toBeNull();
   });
 });

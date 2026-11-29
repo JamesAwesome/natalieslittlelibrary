@@ -44,11 +44,21 @@ test("while loading shows only the heading", () => {
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 
-test("signed in at /more shows the name", async () => {
-  at("/more");
+test("signed in at /me shows Me", async () => {
+  at("/me");
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   render(<App />);
-  expect(await screen.findByText((_, el) => el?.tagName === "P" && el.textContent === "Hi, Natalie")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { level: 1, name: "Me" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Me" })).toHaveAttribute("aria-current", "page");
+});
+
+test("/more shows Me and rewrites the address to /me", async () => {
+  const replace = vi.spyOn(history, "replaceState");
+  at("/more?x=1#top");
+  vi.mocked(api.getMe).mockResolvedValue(natalie);
+  render(<App />);
+  expect(await screen.findByRole("heading", { level: 1, name: "Me" })).toBeInTheDocument();
+  expect(replace).toHaveBeenCalledExactlyOnceWith(null, "", "/me?x=1#top");
 });
 
 test("a failed getMe is treated as signed out", async () => {
@@ -82,7 +92,7 @@ test("returnTo is the bare path when refused was the only parameter", async () =
 });
 
 test("sign out goes to / only after the API call resolves", async () => {
-  at("/more");
+  at("/me");
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   let finish!: () => void;
   vi.mocked(api.logout).mockReturnValue(new Promise<void>((r) => { finish = r; }));
@@ -95,13 +105,13 @@ test("sign out goes to / only after the API call resolves", async () => {
 });
 
 test("a failed sign-out says so, stays signed in, and does not reload", async () => {
-  at("/more");
+  at("/me");
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   vi.mocked(api.logout).mockRejectedValue(new Error("offline"));
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't sign out. Check your connection and try again.");
-  expect(screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Hi, Natalie")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Me" })).toBeInTheDocument();
   expect(reload).not.toHaveBeenCalled();
 });
 
@@ -235,13 +245,13 @@ test("an unknown path renders the not-found screen", async () => {
 });
 
 test("signed in at /more, the screen links to the label printer", async () => {
-  at("/more");
+  at("/me");
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   render(<App />);
   expect(await screen.findByRole("link", { name: "Print labels" })).toHaveAttribute("href", "/labels");
 });
 
-test("signed in at /, the My books screen shows and More does not", async () => {
+test("signed in at /, the My books screen shows and Me does not", async () => {
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   vi.mocked(api.myCollections).mockResolvedValue({ owner: { id: "1", name: "Natalie", pictureUrl: null }, collections: [] });
   render(<App />);
@@ -269,9 +279,9 @@ test("/mine still renders if replaceState throws", async () => {
 });
 
 test("signed out at /more shows sign-in and no tab bar", async () => {
-  at("/more");
+  at("/me");
   render(<App />);
-  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", "/auth/login?returnTo=%2Fmore");
+  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", "/auth/login?returnTo=%2Fme");
   expect(main()).not.toBeInTheDocument();
 });
 
@@ -434,7 +444,7 @@ test("a refused sign-in that started on /mine ends with the address at /", async
 });
 
 test("Sign out is disabled while a logout is in flight, and again enabled after a failure", async () => {
-  at("/more");
+  at("/me");
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   let fail!: () => void;
   vi.mocked(api.logout).mockReturnValue(new Promise<void>((_, r) => { fail = () => r(new Error("offline")); }));
@@ -450,7 +460,7 @@ test("Sign out is disabled while a logout is in flight, and again enabled after 
 });
 
 test("the sign-out notice clears when the member tries again", async () => {
-  at("/more");
+  at("/me");
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   vi.mocked(api.logout).mockRejectedValueOnce(new Error("offline")).mockReturnValue(new Promise(() => {}));
   render(<App />);
@@ -463,7 +473,7 @@ test("the sign-out notice clears when the member tries again", async () => {
 // The boot read remembers the member, so a return visit draws at once and /api/me checks behind it.
 const ann = { id: "2", name: "Ann", email: "a@example.com", pictureUrl: null, isAdmin: false };
 const readKeys = () => Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i)).filter((k) => k?.startsWith("read:"));
-const hi = (name: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === `Hi, ${name}`;
+const meHeading = () => screen.queryByRole("heading", { level: 1, name: "Me" });
 
 function rememberNatalie() {
   remember("read:me", natalie.id, natalie, clearCount());
@@ -484,19 +494,18 @@ test.each([
   ["another member", ann],
   ["signed out", null],
 ])("/api/me answering %s after a remembered member clears, bumps the epoch and reloads", async (_name, answer) => {
-  at("/more");
+  at("/me");
   rememberNatalie();
   let seen: { epoch: string | null; keys: unknown[] } | undefined;
   reload.mockImplementation(() => { seen = { epoch: localStorage.getItem("read-epoch"), keys: readKeys() }; });
   let land: (m: typeof answer) => void = () => {};
   vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
   render(<App />);
-  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(meHeading()).toBeInTheDocument();
   await act(async () => land(answer));
   expect(reload).toHaveBeenCalledOnce();
   expect(seen).toEqual({ epoch: "1", keys: [] });
-  // The reload is the only way on: no other member's screen, and no sign-in, is drawn before it.
-  expect(screen.queryByText(hi("Ann"))).not.toBeInTheDocument();
+  // The reload is the only way on: no sign-in is drawn before it.
   expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
 });
 
@@ -508,24 +517,25 @@ test("signed out with nothing remembered neither reloads nor bumps the epoch", a
 });
 
 test("the same member answering is remembered, and the screen stays", async () => {
-  at("/more");
+  at("/me");
   rememberNatalie();
   vi.mocked(api.getMe).mockResolvedValue({ ...natalie, name: "Nat" });
   render(<App />);
-  expect(await screen.findByText(hi("Nat"))).toBeInTheDocument();
+  expect(meHeading()).toBeInTheDocument();
+  await waitFor(() => expect(JSON.parse(sessionStorage.getItem("read:me")!).data.name).toBe("Nat"));
   expect(reload).not.toHaveBeenCalled();
-  expect(JSON.parse(sessionStorage.getItem("read:me")!).data.name).toBe("Nat");
+  expect(meHeading()).toBeInTheDocument();
 });
 
 test("a 503 with a remembered member keeps the screen; with nothing remembered it is the trouble page", async () => {
   const { ApiError } = await vi.importActual<typeof import("./api")>("./api");
   vi.mocked(api.getMe).mockRejectedValue(new ApiError(503, "unavailable"));
-  at("/more");
+  at("/me");
   rememberNatalie();
   const { unmount } = render(<App />);
   await waitFor(() => expect(api.getMe).toHaveBeenCalled());
   await act(async () => {});
-  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(meHeading()).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(reload).not.toHaveBeenCalled();
   unmount();
@@ -554,23 +564,23 @@ test("the sign-in link bumps the epoch when followed", async () => {
 
 test("a failed network check with a remembered member keeps the screen", async () => {
   vi.mocked(api.getMe).mockRejectedValue(new TypeError("Failed to fetch"));
-  at("/more");
+  at("/me");
   rememberNatalie();
   render(<App />);
   await waitFor(() => expect(api.getMe).toHaveBeenCalled());
   await act(async () => {});
-  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(meHeading()).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
   expect(reload).not.toHaveBeenCalled();
 });
 
 test("another tab's sign-in or sign-out while /api/me is in flight: the landing doesn't remember the member", async () => {
-  at("/more");
+  at("/me");
   rememberNatalie();
   let land: (m: typeof natalie) => void = () => {};
   vi.mocked(api.getMe).mockReturnValue(new Promise((r) => { land = r; }));
   render(<App />);
-  expect(screen.getByText(hi("Natalie"))).toBeInTheDocument();
+  expect(meHeading()).toBeInTheDocument();
   localStorage.setItem("read-epoch", "1");
   await act(async () => land(natalie));
   expect(sessionStorage.getItem("read:me")).toBeNull();

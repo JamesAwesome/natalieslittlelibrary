@@ -8,7 +8,7 @@ import { TabBar } from "./TabBar";
 import { CopyPage } from "./screens/CopyPage";
 import { Holding } from "./screens/Holding";
 import { Import } from "./screens/Import";
-import { More } from "./screens/More";
+import { Me } from "./screens/Me";
 import { Members } from "./screens/Members";
 import { Mine } from "./screens/Mine";
 import { People } from "./screens/People";
@@ -37,8 +37,10 @@ function readLocation() {
   const hadRefused = params.has("refused");
   params.delete("refused");
   const query = params.toString();
-  const returnTo = location.pathname + (query ? `?${query}` : "");
-  return { refused, hadRefused, returnTo, cleanUrl: returnTo + location.hash, route: matchRoute(location.pathname) };
+  const route = matchRoute(location.pathname);
+  // The legacy /more is /me from here on, so sign-in never returns to it.
+  const returnTo = (route.name === "more" ? "/me" : location.pathname) + (query ? `?${query}` : "");
+  return { refused, hadRefused, returnTo, cleanUrl: returnTo + location.hash, route };
 }
 
 export function App() {
@@ -66,8 +68,8 @@ export function App() {
   }, [showBar]);
 
   useEffect(() => {
-    // One write: the refusal is dropped and /mine becomes /, so neither undoes the other.
-    if (hadRefused || route.name === "mine") {
+    // One write: the refusal is dropped and /mine becomes / and /more becomes /me, so neither undoes the other.
+    if (hadRefused || route.name === "mine" || route.name === "more") {
       try {
         history.replaceState(null, "", route.name === "mine" ? "/" : cleanUrl);
       } catch {
@@ -124,8 +126,8 @@ export function App() {
 
   // `route` never changes within App, so the keys below are inert: insurance in case navigation stops being a full page load.
   const screen =
-    route.name === "more" ? (
-      <More
+    route.name === "me" || route.name === "more" ? (
+      <Me
         member={member}
         returnTo={returnTo}
         notice={notice}
@@ -135,7 +137,7 @@ export function App() {
           setNotice(undefined);
           setSigningOut(true);
           logout().then(
-            // Land on the wall, so the next sign-in does not return to More.
+            // Land on the wall, so the next sign-in does not return to Me.
             () => location.assign("/"),
             () => {
               setSigningOut(false);
