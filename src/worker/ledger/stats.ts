@@ -81,10 +81,17 @@ export function createStats(db: D1Database, now: () => number) {
     // Added, else when it was paired. Never the `added` event's time, which for an import is the time of the import.
     const joined = becameOwnerAt(id, events);
     const perYear = new Map<number, number>();
+    const perMonth = new Map<string, { year: number; month: number; count: number }>();
     for (const c of owned) {
-      const year = yearOf(joined.get(c.id) ?? c.added_at ?? c.created_at);
+      const at = joined.get(c.id) ?? c.added_at ?? c.created_at;
+      const year = yearOf(at);
+      const month = new Date(at).getUTCMonth() + 1;
       perYear.set(year, (perYear.get(year) ?? 0) + 1);
+      const entry = perMonth.get(`${year}-${month}`) ?? { year, month, count: 0 };
+      entry.count++;
+      perMonth.set(`${year}-${month}`, entry);
     }
+    const addedByMonth = [...perMonth.values()].sort((a, b) => a.year - b.year || a.month - b.month);
     const addedByYear: MyStats["addedByYear"] = [];
     if (perYear.size > 0) {
       const last = Math.max(yearOf(now()), ...perYear.keys());
@@ -133,6 +140,7 @@ export function createStats(db: D1Database, now: () => number) {
       lentAllTime: summary.lentAllTime,
       borrowedAllTime: summary.borrowedAllTime,
       addedByYear,
+      addedByMonth,
       topAuthors,
       lentTo: summary.lentTo,
       topBorrower: borrower ? { who: borrower, loans: summary.topBorrower!.loans } : null,

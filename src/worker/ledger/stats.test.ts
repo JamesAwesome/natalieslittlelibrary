@@ -202,6 +202,40 @@ test("added each year runs from the first year to now, zeros included", async ()
   expect((await ledger.stats(kim)).addedByYear).toEqual([]);
 });
 
+test("added each month lists the months with books, oldest first", async () => {
+  const { ledger } = clocked(Date.UTC(2026, 5, 1));
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("A", "2019-03-01"), row("B", "2019-03-20"), row("C", "2021-06-01")] }));
+  await homeCopy(ledger);
+  expect((await ledger.stats(natalie)).addedByMonth).toEqual([
+    { year: 2019, month: 3, count: 2 },
+    { year: 2021, month: 6, count: 1 },
+    { year: 2026, month: 6, count: 1 },
+  ]);
+});
+
+test("a month at the edge of the year falls where its year does", async () => {
+  const { ledger } = clocked(Date.UTC(2025, 11, 31, 23, 30));
+  await homeCopy(ledger);
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Last", "2025-12-31"), row("First", "2025-01-01")] }));
+  const { addedByMonth, addedByYear } = await ledger.stats(natalie);
+  expect(addedByMonth).toContainEqual({ year: 2025, month: 12, count: 2 });
+  expect(addedByMonth).toContainEqual({ year: 2025, month: 1, count: 1 });
+  for (const { year, count } of addedByYear) {
+    expect(addedByMonth.filter((m) => m.year === year).reduce((n, m) => n + m.count, 0)).toBe(count);
+  }
+});
+
+test("a given copy counts in the month it was given", async () => {
+  const { ledger, clock } = clocked(Date.UTC(2026, 5, 1));
+  ok(await ledger.importCopies(kim, { collectionId: null, rows: [row("Kim's", "2020-04-01")] }));
+  clock.at = Date.UTC(2026, 6, 15);
+  ok(await ledger.act(kim, { type: "give", copyId: await copyIdOf("Kim's"), to: natalie.id }));
+  const mine = (await ledger.stats(natalie)).addedByMonth;
+  expect(mine).toContainEqual({ year: 2026, month: 7, count: 1 });
+  expect(mine.some((m) => m.year === 2020)).toBe(false);
+  expect((await ledger.stats(kim)).addedByMonth).toEqual([]);
+});
+
 test("a date ahead of now extends the chart to it", async () => {
   const { ledger } = clocked(Date.UTC(2026, 11, 31, 23));
   await homeCopy(ledger);
@@ -250,7 +284,7 @@ test("two typed copies of one book with no ISBN count as one book", async () => 
 test("a member with nothing gets zeros, empty lists and nulls", async () => {
   const { ledger } = make();
   expect(await ledger.stats(kim)).toEqual({
-    owned: 0, collections: [], outNow: 0, holdingNow: 0, lentAllTime: 0, borrowedAllTime: 0, addedByYear: [],
+    owned: 0, collections: [], outNow: 0, holdingNow: 0, lentAllTime: 0, borrowedAllTime: 0, addedByYear: [], addedByMonth: [],
     topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,
   });
 });

@@ -66,6 +66,7 @@ export type MyStats = {
   lentAllTime: number;
   borrowedAllTime: number;
   addedByYear: { year: number; count: number }[]; // contiguous; [] when owned is 0
+  addedByMonth: { year: number; month: number; count: number }[]; // month is 1-12; only months with books, oldest first
   topAuthors: { name: string; books: number }[]; // at most 3, each books >= 2
   lentTo: number;
   topBorrower: { who: Holder; loans: number } | null;

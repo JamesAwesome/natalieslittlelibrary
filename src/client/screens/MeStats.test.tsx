@@ -15,6 +15,7 @@ const full: MyStats = {
   lentAllTime: 31,
   borrowedAllTime: 14,
   addedByYear: [{ year: 2023, count: 40 }, { year: 2024, count: 0 }, { year: 2025, count: 160 }, { year: 2026, count: 47 }],
+  addedByMonth: [],
   topAuthors: [{ name: "Le Guin", books: 5 }, { name: "Pratchett", books: 4 }, { name: "Jemisin", books: 4 }],
   lentTo: 9,
   topBorrower: { who: { kind: "member", person: sam }, loans: 8 },
@@ -29,7 +30,7 @@ const imported: MyStats = {
 };
 const empty: MyStats = {
   owned: 0, collections: [{ id: "k1", name: "Home", count: 0 }], outNow: 0, holdingNow: 0, lentAllTime: 0, borrowedAllTime: 0,
-  addedByYear: [], topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,
+  addedByYear: [], addedByMonth: [], topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,
 };
 const borrower: MyStats = { ...empty, holdingNow: 1, borrowedAllTime: 3, topLender: { who: priya, loans: 3 } };
 
