@@ -179,11 +179,25 @@ by reading apps like Apple Books and Kindle. Handoff:
 `docs/superpowers/handoffs/2026-11-26-design-round.md`.
 
 Released as v0.6.0 (2026-11-27): walls of covers with an A–Z rail and filter
-chips, a tab bar (Books · Holding · Friends · More), a cover-first book page,
+chips, a tab bar (Books · Holding · Friends · More; More has since become Me, below), a cover-first book page,
 warm light and dark looks in Fraunces and Geist, and a home-screen icon. Spec:
 `docs/superpowers/specs/2026-11-26-design-round-design.md`. Still to do: the maintainer's
 phone checks (listed in PR #18), including whether the home-screen icon opens in
 Safari or as a web app on iOS 26. Release 2 of the round is cover photos.
+
+### The Me tab
+
+Built on branch `me-tab`, not yet released. Spec:
+`docs/superpowers/specs/2026-11-28-me-tab-design.md`. Me takes More's place in
+the tab bar (`/more` still works and becomes `/me`). It shows your total and
+collection split, tiles for lent out, holding and lifetime, books added each
+year, top authors, friends, most travelled books and labels. "Lent out now"
+opens a peek at `/?out` that leaves the wall's saved place alone. Imported
+books keep StoryGraph's Date Added (`copies.added_at`, nullable), and a
+re-import fills dates that are missing; `GET /api/me/stats` serves the screen.
+Still to do for the maintainer: the phone checks (Me at 320px in light and
+dark, the peek and back to Books, the sign-in round trip from `/more`) and a
+re-import of the real export to fill dates on books already imported.
 
 ## 5. Open up
 
