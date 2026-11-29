@@ -45,6 +45,12 @@
 
 .me-split a {
   padding-block: 12px;
+  white-space: normal;
+}
+
+/* A name keeps its count and the separator before it on its line; a long name can still wrap inside itself. */
+.me-split-item {
+  white-space: nowrap;
 }
 
 /* Two columns of number tiles; a tile that links says so with its label in the link colour. */
@@ -140,7 +146,13 @@ a.me-tile .me-tile-label {
   white-space: nowrap;
 }
 
-/* One bar per year on one scale; a year with none is just the baseline. */
+/* One bar per year on one scale; a year with none is just the baseline. The chart is as wide as its bars want (up to
+   the column), so the first and last year sit under the first and last bar however few years there are. */
+.me-chart {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .me-bars {
   display: flex;
   align-items: flex-end;
@@ -149,10 +161,12 @@ a.me-tile .me-tile-label {
   border-bottom: 1px solid var(--color-rule);
 }
 
+/* The width, not a flex-basis, is what the chart's fit-content width counts. Bars shrink to fit a narrow column and
+   grow only when the year labels are wider than the bars (one or two years). */
 .me-bar {
-  flex: 1 1 0;
+  flex: 1 1 auto;
+  width: 32px;
   min-width: 0;
-  max-width: 32px;
   border-radius: 2px 2px 0 0;
   background: var(--color-accent);
 }
@@ -160,6 +174,7 @@ a.me-tile .me-tile-label {
 .me-years {
   display: flex;
   justify-content: space-between;
+  gap: var(--space-2);
   margin-top: var(--space-1);
   font-size: var(--text-sm);
   color: var(--color-muted);

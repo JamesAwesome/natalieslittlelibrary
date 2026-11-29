@@ -13,8 +13,9 @@ const tools = [
   { href: "/import", label: "Import from StoryGraph" },
 ];
 
-// The stats are read on every visit and never remembered. Until the first read settles only the heading shows, then the
-// stats (or the retry) and the tools appear together; a retry after that leaves the tools where they are.
+// The stats are read on every visit and never remembered. Until the first read settles (it times out after 10s) only the
+// heading shows; then the stats (or the retry) and the tools appear together. The tools stay mounted through a retry,
+// so Sign out stays reachable while it runs.
 export function Me(props: {
   member: Member | null;
   returnTo: string;

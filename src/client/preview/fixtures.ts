@@ -131,6 +131,11 @@ export const ME_FULL: MyStats = {
   mostTravelled: { copyId: "p8", book: { isbn: null, ...NO_COVER_LONG }, loans: 12 },
   labelled: 1189,
 };
+// Three years of books, the common case: the year labels must sit under the first and last bar.
+export const ME_FEW: MyStats = {
+  ...ME_FULL, owned: 61, collections: [{ id: "k1", name: "Home", count: 41 }, { id: "k4", name: "Poetry", count: 20 }],
+  addedByYear: [{ year: 2024, count: 2 }, { year: 2025, count: 38 }, { year: 2026, count: 21 }], labelled: 40,
+};
 export const ME_EMPTY: MyStats = {
   owned: 0, collections: [{ id: "k1", name: "Home library", count: 0 }], outNow: 0, holdingNow: 0, lentAllTime: 0, borrowedAllTime: 0,
   addedByYear: [], topAuthors: [], lentTo: 0, topBorrower: null, topLender: null, mostTravelled: null, labelled: 0,

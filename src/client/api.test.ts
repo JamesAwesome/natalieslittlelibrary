@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import {
   ApiError, adoptCopy, addCopy, approveRequest, declineRequest, giveCopy, lendCopy, linkPerson, listPeople, listRequests, releaseCopy,
-  renamePerson, requestCopy, withdrawRequest, claim, createCollection, deleteCollection, getCandidates, getCopy, getHolding, getLabel, getMe, getShelf,
+  renamePerson, requestCopy, withdrawRequest, claim, createCollection, deleteCollection, getCandidates, getCopy, getHolding, getLabel, getMe, getMyStats, getShelf,
   importRows, labelCopy, listMembers, listSheets, logout, lookupBook, makeDefault, memberCollections, mintLabels, moveCopy, myCollections,
   renameCollection, returnCopy, sheetLabels,
 } from "./api";
@@ -296,4 +296,33 @@ test("logout bumps the epoch before its request", async () => {
   await logout();
   expect(epoch).toBe("1");
   expect(entry).toBeNull();
+});
+
+test("getMyStats reads /api/me/stats and clears its timer once answered", async () => {
+  vi.useFakeTimers();
+  try {
+    const f = stubFetch(async () => json({ owned: 0 }));
+    expect(await getMyStats()).toEqual({ owned: 0 });
+    expect(f.mock.calls[0][0]).toBe("/api/me/stats");
+    expect(f.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("getMyStats gives up after 10 seconds with a timeout, not an ApiError", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("fetch", vi.fn((_path: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+    })));
+    const read = getMyStats();
+    const settled = expect(read).rejects.toMatchObject({ name: "TimeoutError" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settled;
+    await expect(read).rejects.not.toBeInstanceOf(ApiError);
+  } finally {
+    vi.useRealTimers();
+  }
 });

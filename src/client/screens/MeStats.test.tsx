@@ -35,8 +35,11 @@ const borrower: MyStats = { ...empty, holdingNow: 1, borrowedAllTime: 3, topLend
 
 // A name sits in a <bdi>, and a tile's number in a span of its own, so match on an element's whole text.
 const text = (tag: string, t: string) => (_: string, el: Element | null) => el?.tagName === tag && el.textContent === t;
-const tile = (t: string) => (_: string, el: Element | null) => el?.classList.contains("me-tile") === true && el.textContent === t;
-const tiles = () => document.querySelectorAll(".me-tile");
+// The tiles are the list items that read "{n} {label}", all in one list.
+const TILE = /^\d+ (lent out now|you're holding|lent, all time|borrowed, all time)$/;
+const tileItems = () => screen.queryAllByRole("listitem").filter((li) => TILE.test(li.textContent ?? ""));
+const tiles = () => tileItems().map((li) => li.textContent);
+const tile = (t: string) => tileItems().find((li) => li.textContent === t)!;
 
 test("the full screen", () => {
   render(<MeStats stats={full} />);
@@ -46,11 +49,12 @@ test("the full screen", () => {
     ["Home", "/collections/k1"], ["Work", "/collections/k2"], ["Cabin", "/collections/k3"],
   ]);
 
-  expect(screen.getByRole("link", { name: "6 lent out now" })).toHaveAttribute("href", OUT_PEEK_HREF);
-  expect(screen.getByRole("link", { name: "2 you're holding" })).toHaveAttribute("href", "/holding");
-  expect(screen.getByText(tile("31 lent, all time")).tagName).not.toBe("A");
-  expect(screen.getByText(tile("14 borrowed, all time")).tagName).not.toBe("A");
-  expect(tiles()).toHaveLength(4);
+  expect(tiles()).toEqual(["6 lent out now", "2 you're holding", "31 lent, all time", "14 borrowed, all time"]);
+  expect(new Set(tileItems().map((li) => li.parentElement)).size).toBe(1);
+  expect(within(tile("6 lent out now")).getByRole("link", { name: "6 lent out now" })).toHaveAttribute("href", OUT_PEEK_HREF);
+  expect(within(tile("2 you're holding")).getByRole("link", { name: "2 you're holding" })).toHaveAttribute("href", "/holding");
+  expect(within(tile("31 lent, all time")).queryByRole("link")).not.toBeInTheDocument();
+  expect(within(tile("14 borrowed, all time")).queryByRole("link")).not.toBeInTheDocument();
 
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
     "Added each year", "Top authors", "Friends", "Most travelled", "Labels",
@@ -75,8 +79,7 @@ test("zero tiles are hidden", () => {
 
 test("one tile at zero is hidden and the others stay", () => {
   render(<MeStats stats={{ ...full, holdingNow: 0 }} />);
-  expect(tiles()).toHaveLength(3);
-  expect(screen.queryByRole("link", { name: /you're holding/ })).not.toBeInTheDocument();
+  expect(tiles()).toEqual(["6 lent out now", "31 lent, all time", "14 borrowed, all time"]);
 });
 
 test("one collection has no split", () => {
@@ -95,7 +98,10 @@ test("the chart has a text equivalent", () => {
   ]);
   const bars = document.querySelector(".me-bars")!;
   expect(bars).toHaveAttribute("aria-hidden", "true");
-  expect([...bars.querySelectorAll<HTMLElement>(".me-bar")].map((b) => b.style.height)).toEqual(["25%", "0%", "100%", "29.375%"]);
+  const drawn = [...bars.querySelectorAll<HTMLElement>(".me-bar")];
+  expect(drawn.map((b) => b.style.height)).toEqual(["25%", "0%", "100%", "29.375%"]);
+  // A small year still shows above the baseline; a zero year does not.
+  expect(drawn.map((b) => b.style.minHeight)).toEqual(["2px", "", "2px", "2px"]);
 });
 
 test("singular counts", () => {
@@ -135,8 +141,7 @@ test("a borrower only sees no total", () => {
   expect(screen.getByRole("link", { name: "Pair a book" })).toHaveAttribute("href", "/pair");
   expect(screen.queryByText(/books across/)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "1 you're holding" })).toHaveAttribute("href", "/holding");
-  expect(screen.getByText(tile("3 borrowed, all time"))).toBeInTheDocument();
-  expect(tiles()).toHaveLength(2);
+  expect(tiles()).toEqual(["1 you're holding", "3 borrowed, all time"]);
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Friends"]);
   expect(screen.getByText(text("LI", "You borrow most from Priya (3)"))).toBeInTheDocument();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();

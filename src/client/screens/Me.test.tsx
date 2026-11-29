@@ -95,6 +95,32 @@ test.each([
   expect(toolLinks().every((l) => l !== null)).toBe(true);
 });
 
+test("a stats read that hangs times out after 10 seconds: the tools, Sign out and the retry show", async () => {
+  // The real read, over a fetch that answers only by failing when its signal aborts, as the browser's does.
+  const actual = await vi.importActual<typeof import("../api")>("../api");
+  vi.mocked(api.getMyStats).mockImplementation(actual.getMyStats);
+  const fetch = vi.fn((_path: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+  }));
+  vi.stubGlobal("fetch", fetch);
+  vi.useFakeTimers();
+  try {
+    render(<Me member={natalie} onLogout={() => {}} returnTo="/me" />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(9_999); });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByText("The library is having trouble right now. Please try again later.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
+    expect(toolLinks().map((l) => l?.getAttribute("href"))).toEqual(tools.map(([, href]) => href));
+    expect(screen.queryByRole("link", { name: "Sign in with Google" })).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("a 401 on the stats read shows sign-in", async () => {
   vi.mocked(api.getMyStats).mockRejectedValue(new api.ApiError(401, null));
   render(<Me member={natalie} onLogout={() => {}} returnTo="/me" />);

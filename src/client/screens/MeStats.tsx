@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { MyStats } from "../../shared/types";
 import { OUT_PEEK_HREF } from "../wall/memory";
 import { BookCount, Cover, holderLabel, Name, personLabel } from "./BookCard";
@@ -22,7 +23,10 @@ export function MeStats({ stats }: { stats: MyStats }) {
           {collections.length > 1 && (
             <p className="me-split">
               {collections.map((c, i) => (
-                <span key={c.id}>{i > 0 && " · "}<a href={`/collections/${encodeURIComponent(c.id)}`}><Name>{c.name}</Name></a> {c.count}</span>
+                <Fragment key={c.id}>
+                  {i > 0 && " "}
+                  <span className="me-split-item">{i > 0 && "· "}<a href={`/collections/${encodeURIComponent(c.id)}`}><Name>{c.name}</Name></a> {c.count}</span>
+                </Fragment>
               ))}
             </p>
           )}
@@ -47,7 +51,7 @@ export function MeStats({ stats }: { stats: MyStats }) {
           <a className="me-travelled" href={`/copies/${encodeURIComponent(stats.mostTravelled.copyId)}`}>
             <Cover url={stats.mostTravelled.book.coverUrl} title={stats.mostTravelled.book.title} authors={stats.mostTravelled.book.authors} />
             <span className="me-travelled-text">
-              <span className="me-travelled-title">{stats.mostTravelled.book.title}</span>{" "}
+              <span className="me-travelled-title"><Name>{stats.mostTravelled.book.title}</Name></span>{" "}
               <span className="me-travelled-loans">lent {count(stats.mostTravelled.loans, "time")}</span>
             </span>
           </a>
@@ -91,7 +95,10 @@ function Years({ years }: { years: MyStats["addedByYear"] }) {
       <h2>Added each year</h2>
       <div className="me-chart">
         <div className="me-bars" aria-hidden="true">
-          {years.map((y) => <span key={y.year} className="me-bar" style={{ height: `${(y.count / max) * 100}%` }} />)}
+          {years.map((y) => (
+            // A year with a book or two still shows above the baseline; a year with none is the baseline alone.
+            <span key={y.year} className="me-bar" style={{ height: `${(y.count / max) * 100}%`, minHeight: y.count > 0 ? 2 : undefined }} />
+          ))}
         </div>
         <div className="me-years" aria-hidden="true">
           <span>{years[0].year}</span>
