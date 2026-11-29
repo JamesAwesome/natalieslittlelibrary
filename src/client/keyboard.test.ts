@@ -21,7 +21,6 @@ function fakeViewport(width: number, height: number) {
 const root = document.documentElement;
 const v = (name: string) => root.style.getPropertyValue(name);
 
-
 let stop: (() => void) | undefined;
 afterEach(() => {
   stop?.();
