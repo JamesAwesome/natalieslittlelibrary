@@ -8,7 +8,7 @@ import { Pair } from "./Pair";
 
 vi.mock("../api", async () => {
   const actual = await vi.importActual<typeof import("../api")>("../api");
-  return { ...actual, lookupBook: vi.fn(), addCopy: vi.fn(), getCandidates: vi.fn(), getCopy: vi.fn(), labelCopy: vi.fn(), relabelCopy: vi.fn(), myCollections: vi.fn(), createCollection: vi.fn() };
+  return { ...actual, lookupBook: vi.fn(), addCopy: vi.fn(), addUnlabelledCopy: vi.fn(), getCandidates: vi.fn(), getCopy: vi.fn(), labelCopy: vi.fn(), relabelCopy: vi.fn(), myCollections: vi.fn(), createCollection: vi.fn() };
 });
 
 // A camera still pointed at a label reads it again on every fresh scanner: set this to model that.
@@ -1164,6 +1164,15 @@ test("with two collections a code in the address still asks which collection", a
   await waitFor(() => expect(api.addCopy).toHaveBeenCalledWith({ code: "t7k2q9xzmb", isbn: "9780000000002", collectionId: "h" }));
 });
 
+test("with a label code held, the label step offers Use this label and not Add without a label", async () => {
+  mineIs(two);
+  show("?label=T7K2Q9XZMB");
+  await toConfirm();
+  await click("Yes");
+  expect(await screen.findByRole("button", { name: "Use this label" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add without a label" })).not.toBeInTheDocument();
+});
+
 // ---- Task 10 fix round 1 ----
 
 async function toPicker(pickId = "g") {
@@ -1795,4 +1804,359 @@ test("plain /pair: a picked copy gone before the save offers Start over and keep
   expect(wantOf()).toBe("isbn");
   expect(para("1 paired this time")).toBeInTheDocument();
   expect(assign).not.toHaveBeenCalled();
+});
+
+// ---- Add without a label ----
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const BARE = "Add without a label";
+const ADDED = "Added Dune. Put a label on it when you're home.";
+// The server answers with the copy made under the id sent, so an ordinary add echoes it back.
+const echo = (over: Partial<CopyView> = {}) =>
+  vi.mocked(api.addUnlabelledCopy).mockImplementation(async (i) => ({ ...copy, code: null, ownerCode: null, copyId: i.copyId, ...over }));
+const sentIds = () => vi.mocked(api.addUnlabelledCopy).mock.calls.map((c) => c[0].copyId);
+const bare = () => screen.queryByRole("button", { name: BARE });
+const addBare = async () => userEvent.click(await screen.findByRole("button", { name: BARE }));
+
+test("a new book can be added without a label, and the run carries on", async () => {
+  echo();
+  show();
+  await toConfirm();
+  await click("Yes");
+  await addBare();
+  await findPara(ADDED);
+  expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1);
+  expect(api.addUnlabelledCopy).toHaveBeenCalledWith({ copyId: expect.stringMatching(UUID), isbn: "9780000000002" });
+  expect(api.addCopy).not.toHaveBeenCalled();
+  const answered = await vi.mocked(api.addUnlabelledCopy).mock.results[0].value;
+  expect(screen.getByRole("link", { name: "See it" })).toHaveAttribute("href", `/copies/${answered.copyId}`);
+  expect(para("1 paired this time")).toBeInTheDocument();
+  expect(wantOf()).toBe("isbn");
+  expect(assign).not.toHaveBeenCalled();
+  expect(screen.getByRole("heading", { level: 1, name: "Pair a book" })).toHaveFocus();
+});
+
+test("the next book in the run gets a new copy id", async () => {
+  echo();
+  show();
+  await toConfirm();
+  await click("Yes");
+  await addBare();
+  await findPara(ADDED);
+  echo({ book: emma });
+  vi.mocked(api.lookupBook).mockResolvedValue({ book: emma });
+  await click("stub isbn");
+  await screen.findByText("Is this the book?");
+  await click("Yes");
+  await addBare();
+  await findPara("Added Emma. Put a label on it when you're home.");
+  const ids = sentIds();
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toMatch(UUID);
+  expect(ids[1]).not.toBe(ids[0]);
+  expect(para("2 paired this time")).toBeInTheDocument();
+});
+
+test("a retry after a failed save sends the same copy id", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockRejectedValueOnce(new Error("network"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await addBare();
+  expect(await screen.findByText("Something went wrong saving that. Try again.")).toBeInTheDocument();
+  echo();
+  await click("Try again");
+  await findPara(ADDED);
+  const ids = sentIds();
+  expect(ids).toHaveLength(2);
+  expect(ids[1]).toBe(ids[0]);
+  expect(api.addUnlabelledCopy).toHaveBeenLastCalledWith({ copyId: ids[0], isbn: "9780000000002" });
+  expect(api.addCopy).not.toHaveBeenCalled();
+});
+
+test("a double tap on Add without a label sends one request", async () => {
+  const slow = deferred<CopyView>();
+  vi.mocked(api.addUnlabelledCopy).mockReturnValue(slow.promise);
+  show();
+  await toConfirm();
+  await click("Yes");
+  await userEvent.dblClick(await screen.findByRole("button", { name: BARE }));
+  await act(async () => slow.resolve({ ...copy, code: null, copyId: sentIds()[0] }));
+  await findPara(ADDED);
+  expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1);
+  expect(para("1 paired this time")).toBeInTheDocument();
+});
+
+test("Add without a label uses the picked collection", async () => {
+  echo({ collection: { id: "g", name: "Garage" } });
+  await toPicker("g");
+  await addBare();
+  await findPara(ADDED);
+  expect(api.addUnlabelledCopy).toHaveBeenCalledWith({ copyId: expect.stringMatching(UUID), isbn: "9780000000002", collectionId: "g" });
+});
+
+test("Add without a label waits while a new collection is uncreated", async () => {
+  vi.mocked(api.createCollection).mockResolvedValue(col("n", "Cabin"));
+  echo();
+  await toPicker("new");
+  expect(screen.getByText("Now scan a blank label.")).toBeInTheDocument();
+  expect(bare()).not.toBeInTheDocument();
+  expect(api.addUnlabelledCopy).not.toHaveBeenCalled();
+  await userEvent.type(screen.getByLabelText("Name"), "Cabin");
+  await click("Create");
+  await waitFor(() => expect(screen.getByLabelText("Collection")).toHaveValue("n"));
+  await addBare();
+  await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledWith(expect.objectContaining({ collectionId: "n" })));
+});
+
+test("Add without a label is not offered for a copy already on the shelf", async () => {
+  vi.mocked(api.getCandidates).mockResolvedValue({ sameIsbn: item("c9", "Dune"), similar: [] });
+  show();
+  await toConfirm();
+  await click("Yes");
+  await screen.findByText("Now scan a blank label.");
+  expect(para("It stays in Imported.")).toBeInTheDocument();
+  expect(bare()).not.toBeInTheDocument();
+});
+
+test("Add without a label is not offered for a copy picked from similar", async () => {
+  vi.mocked(api.getCandidates).mockImplementation(async (q) => (q.title !== undefined ? { sameIsbn: null, similar: [item("c5", "Dune")] } : { sameIsbn: null, similar: [] }));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await click(/^This one/);
+  await screen.findByText("Now scan a blank label.");
+  expect(bare()).not.toBeInTheDocument();
+});
+
+test("Add without a label is not offered on /pair?copy=", async () => {
+  vi.mocked(api.getCopy).mockResolvedValue({ ...copy, code: null, book, actions: ["label"] } as CopyView);
+  show("?copy=c1");
+  await screen.findByText("Now scan a blank label.");
+  expect(bare()).not.toBeInTheDocument();
+});
+
+test("Add without a label is not offered while collections are unknown", async () => {
+  vi.mocked(api.myCollections).mockRejectedValue(refuse(503, null));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await screen.findByText("We couldn't load your collections.");
+  expect(bare()).not.toBeInTheDocument();
+});
+
+test("a collection deleted before Add without a label is read again", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockRejectedValueOnce(refuse(404, "not-found"));
+  await toPicker("g");
+  mineIs([col("h", "Home library", true), col("k", "Kitchen")]);
+  const reads = vi.mocked(api.myCollections).mock.calls.length;
+  await addBare();
+  await screen.findByText("That collection was just deleted. Pick another.");
+  expect(vi.mocked(api.myCollections).mock.calls.length).toBeGreaterThan(reads);
+  const select = screen.getByLabelText("Collection");
+  expect(Array.from((select as HTMLSelectElement).options).map((o) => o.text)).toEqual(["Home library", "Kitchen", "New collection…"]);
+  expect(select).toHaveValue("h");
+  expect(screen.getByText("Now scan a blank label.")).toBeInTheDocument();
+  echo();
+  await addBare();
+  await findPara(ADDED);
+  // Nothing was made by the refused try, so the same book keeps its id.
+  expect(api.addUnlabelledCopy).toHaveBeenLastCalledWith({ copyId: sentIds()[0], isbn: "9780000000002", collectionId: "h" });
+});
+
+test("a book the lookup can't find goes to typing", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockRejectedValue(refuse(404, "book-not-found"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await addBare();
+  expect(await screen.findByText("We couldn't find that book. Type the title instead.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Title")).toBeInTheDocument();
+  expect(screen.getByLabelText("ISBN (optional)")).toHaveValue("9780000000002");
+});
+
+test("a typed title after a scanned ISBN that missed sends that ISBN", async () => {
+  vi.mocked(api.lookupBook).mockResolvedValue({ book: null });
+  echo();
+  show();
+  await click("stub isbn");
+  await click("Type the title");
+  await userEvent.type(screen.getByLabelText("Title"), "Home Made");
+  await click("Continue");
+  await addBare();
+  await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: [], isbn: "9780000000002" });
+});
+
+test("a typed title with no ISBN sends none", async () => {
+  echo();
+  show();
+  await click("No barcode? Type it in");
+  await userEvent.type(screen.getByLabelText("Title"), "Home Made");
+  await userEvent.type(screen.getByLabelText("Author"), "A. Person");
+  await click("Continue");
+  await addBare();
+  await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: ["A. Person"] });
+});
+
+test.each([
+  ["a code that doesn't parse", "?label=nonsense"],
+  ["a refused code", LINKED],
+])("from a label link with %s, Add without a label opens the copy page", async (_n, search) => {
+  vi.mocked(api.addCopy).mockRejectedValue(refuse(409, "label-in-use"));
+  echo();
+  show(search);
+  await toConfirm();
+  await click("Yes");
+  await screen.findByText("Now scan a blank label.");
+  await addBare();
+  await waitFor(() => expect(assign).toHaveBeenCalledWith(`/copies/${sentIds()[0]}`));
+  expect(screen.queryByText(/^Added/)).not.toBeInTheDocument();
+});
+
+test("from a label link, a copy answered in another collection says it stays there and opens by id", async () => {
+  mineIs(two);
+  echo({ collection: { id: "i", name: "Imported" } });
+  show("?label=nonsense");
+  await toConfirm();
+  await click("Yes");
+  await userEvent.selectOptions(await screen.findByLabelText("Collection"), "g");
+  await addBare();
+  expect(await findPara("This book was already in Imported; it stays there.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open it" })).toHaveAttribute("href", `/copies/${sentIds()[0]}`);
+  expect(assign).not.toHaveBeenCalled();
+});
+
+test("an existing unlabelled copy answered in another collection says it stays there", async () => {
+  echo({ collection: { id: "i", name: "Imported" } });
+  await toPicker("g");
+  await addBare();
+  expect(await findPara(`${ADDED} It stays in Imported.`)).toBeInTheDocument();
+  expect(para("1 paired this time")).toBeInTheDocument();
+});
+
+test("a copy answered under another id was already on the shelf: its own link, and not counted", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockResolvedValue({ ...copy, code: null, copyId: "c7", collection: { id: "i", name: "Imported" } });
+  await toPicker("g");
+  await addBare();
+  expect(await findPara("Dune was already on your shelf. It stays in Imported.")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "See it" })).toHaveAttribute("href", "/copies/c7");
+  expect(screen.queryByText(/paired this time/)).not.toBeInTheDocument();
+  expect(wantOf()).toBe("isbn");
+});
+
+test("a typed title sends no ISBN once the scanned one is cleared from the field", async () => {
+  vi.mocked(api.lookupBook).mockResolvedValue({ book: null });
+  echo();
+  show();
+  await click("stub isbn");
+  await click("Type the title");
+  await userEvent.clear(screen.getByLabelText("ISBN (optional)"));
+  await userEvent.type(screen.getByLabelText("Title"), "Home Made");
+  await click("Continue");
+  await addBare();
+  await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: [] });
+});
+
+test("a typed title with a typed ISBN-10 sends it in 13-digit form", async () => {
+  echo();
+  show();
+  await click("No barcode? Type it in");
+  await userEvent.type(screen.getByLabelText("Title"), "Home Made");
+  await userEvent.type(screen.getByLabelText("ISBN (optional)"), "0-00-000000-0");
+  await click("Continue");
+  await addBare();
+  await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: [], isbn: "9780000000002" });
+});
+
+test("a lost session on Add without a label shows sign-in", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockRejectedValue(refuse(401, "signed-out"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await addBare();
+  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeInTheDocument();
+});
+
+test("a labelled pair works where randomUUID throws: no copy id is made for it", async () => {
+  const uuid = vi.spyOn(crypto, "randomUUID").mockImplementation(() => { throw new Error("not a secure context"); });
+  try {
+    vi.mocked(api.addCopy).mockResolvedValue(copy);
+    show();
+    await pairOnce();
+    await findPara("Paired Dune.");
+    await pairOnce("stub other label");
+    await waitFor(() => expect(api.addCopy).toHaveBeenCalledTimes(2));
+    expect(para("2 paired this time")).toBeInTheDocument();
+    expect(uuid).not.toHaveBeenCalled();
+  } finally {
+    uuid.mockRestore();
+  }
+});
+
+// ---- Add without a label: fix round 1 ----
+
+test("after a refused add without a label, a labelled save's Try again resends the label, not an add without one", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockRejectedValueOnce(refuse(404, "not-found"));
+  vi.mocked(api.addCopy).mockRejectedValueOnce(new Error("network")).mockResolvedValue(copy);
+  await toPicker("g");
+  mineIs([col("h", "Home library", true), col("k", "Kitchen")]);
+  await addBare();
+  await screen.findByText("That collection was just deleted. Pick another.");
+  await click("stub label");
+  expect(await screen.findByText("Something went wrong saving that. Try again.")).toBeInTheDocument();
+  await click("Try again");
+  await findPara("Paired Dune.");
+  expect(api.addCopy).toHaveBeenCalledTimes(2);
+  expect(api.addCopy).toHaveBeenLastCalledWith({ code: "t7k2q9xzmb", isbn: "9780000000002", collectionId: "h" });
+  expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1);
+});
+
+test("a labelled save whose answer went missing is not offered without a label, until the next book", async () => {
+  vi.mocked(api.addCopy).mockRejectedValueOnce(new Error("network")).mockRejectedValueOnce(refuse(409, "label-in-use"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await click("stub label");
+  await screen.findByText("Something went wrong saving that. Try again.");
+  await click("Try again");
+  await screen.findByText("That label is already on a book. Use a blank one.");
+  expect(screen.getByText("Now scan a blank label.")).toBeInTheDocument();
+  expect(bare()).not.toBeInTheDocument();
+  await click("Start over");
+  await toConfirm();
+  await click("Yes");
+  expect(await screen.findByRole("button", { name: BARE })).toBeInTheDocument();
+  expect(api.addUnlabelledCopy).not.toHaveBeenCalled();
+});
+
+test("a first-try label-in-use still offers Add without a label", async () => {
+  vi.mocked(api.addCopy).mockRejectedValueOnce(refuse(409, "label-in-use"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await click("stub label");
+  await screen.findByText("That label is already on a book. Use a blank one.");
+  expect(await screen.findByRole("button", { name: BARE })).toBeInTheDocument();
+});
+
+test("where randomUUID throws, Add without a label says so and a scanned label still saves", async () => {
+  const uuid = vi.spyOn(crypto, "randomUUID").mockImplementation(() => { throw new Error("not a secure context"); });
+  try {
+    vi.mocked(api.addCopy).mockResolvedValue(copy);
+    show();
+    await toConfirm();
+    await click("Yes");
+    await addBare();
+    expect(await screen.findByText("This can't be added without a label here. Scan a label instead.")).toBeInTheDocument();
+    expect(api.addUnlabelledCopy).not.toHaveBeenCalled();
+    await click("stub label");
+    await findPara("Paired Dune.");
+    expect(api.addCopy).toHaveBeenCalledWith({ code: "t7k2q9xzmb", isbn: "9780000000002" });
+  } finally {
+    uuid.mockRestore();
+  }
 });

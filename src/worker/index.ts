@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import type { ImportRow, Member, Rejection, RejectionReason } from "../shared/types";
 import { createCoverProxy } from "./covers";
 import { createBookLookup, lookupSources, type BookLookup } from "./booklookup";
-import { createLedger, parseLendTo, type Ledger } from "./ledger";
+import { createLedger, parseLendTo, type AddUnlabelledInput, type Ledger } from "./ledger";
 import { createMembership, googleProvider, type Identified, type Membership } from "./membership";
 
 type Services = { membership: Membership; ledger: Ledger; lookup: BookLookup["lookup"] };
@@ -178,6 +178,12 @@ app.post("/api/copies", member(async (c, who) => {
   const body = await objectBody(c);
   if (!body) return invalid(c);
   const book = body.isbn !== undefined ? { isbn: body.isbn } : { title: body.title, authors: body.authors };
+  // No code means an unlabelled copy, made under the client's own copy id so a retry cannot make two.
+  if (body.code === undefined) {
+    // A typed title keeps the ISBN that was scanned; an ISBN body is the ISBN alone.
+    const unlabelledBook = body.title !== undefined ? { title: body.title, authors: body.authors, isbn: body.isbn } : book;
+    return answer(c, await c.var.services.ledger.addUnlabelled(who, { copyId: body.copyId, book: unlabelledBook, collectionId: body.collectionId } as AddUnlabelledInput));
+  }
   return answer(c, await c.var.services.ledger.add(who, { code: body.code, book, collectionId: body.collectionId } as Parameters<Ledger["add"]>[1]));
 }));
 
