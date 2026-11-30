@@ -2087,3 +2087,67 @@ test("a labelled pair works where randomUUID throws: no copy id is made for it",
     uuid.mockRestore();
   }
 });
+
+// ---- Add without a label: fix round 1 ----
+
+test("after a refused add without a label, a labelled save's Try again resends the label, not an add without one", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockRejectedValueOnce(refuse(404, "not-found"));
+  vi.mocked(api.addCopy).mockRejectedValueOnce(new Error("network")).mockResolvedValue(copy);
+  await toPicker("g");
+  mineIs([col("h", "Home library", true), col("k", "Kitchen")]);
+  await addBare();
+  await screen.findByText("That collection was just deleted. Pick another.");
+  await click("stub label");
+  expect(await screen.findByText("Something went wrong saving that. Try again.")).toBeInTheDocument();
+  await click("Try again");
+  await findPara("Paired Dune.");
+  expect(api.addCopy).toHaveBeenCalledTimes(2);
+  expect(api.addCopy).toHaveBeenLastCalledWith({ code: "t7k2q9xzmb", isbn: "9780000000002", collectionId: "h" });
+  expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1);
+});
+
+test("a labelled save whose answer went missing is not offered without a label, until the next book", async () => {
+  vi.mocked(api.addCopy).mockRejectedValueOnce(new Error("network")).mockRejectedValueOnce(refuse(409, "label-in-use"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await click("stub label");
+  await screen.findByText("Something went wrong saving that. Try again.");
+  await click("Try again");
+  await screen.findByText("That label is already on a book. Use a blank one.");
+  expect(screen.getByText("Now scan a blank label.")).toBeInTheDocument();
+  expect(bare()).not.toBeInTheDocument();
+  await click("Start over");
+  await toConfirm();
+  await click("Yes");
+  expect(await screen.findByRole("button", { name: BARE })).toBeInTheDocument();
+  expect(api.addUnlabelledCopy).not.toHaveBeenCalled();
+});
+
+test("a first-try label-in-use still offers Add without a label", async () => {
+  vi.mocked(api.addCopy).mockRejectedValueOnce(refuse(409, "label-in-use"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await click("stub label");
+  await screen.findByText("That label is already on a book. Use a blank one.");
+  expect(await screen.findByRole("button", { name: BARE })).toBeInTheDocument();
+});
+
+test("where randomUUID throws, Add without a label says so and a scanned label still saves", async () => {
+  const uuid = vi.spyOn(crypto, "randomUUID").mockImplementation(() => { throw new Error("not a secure context"); });
+  try {
+    vi.mocked(api.addCopy).mockResolvedValue(copy);
+    show();
+    await toConfirm();
+    await click("Yes");
+    await addBare();
+    expect(await screen.findByText("This can't be added without a label here. Scan a label instead.")).toBeInTheDocument();
+    expect(api.addUnlabelledCopy).not.toHaveBeenCalled();
+    await click("stub label");
+    await findPara("Paired Dune.");
+    expect(api.addCopy).toHaveBeenCalledWith({ code: "t7k2q9xzmb", isbn: "9780000000002" });
+  } finally {
+    uuid.mockRestore();
+  }
+});

@@ -108,6 +108,8 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
   const freshId = useRef<string | null>(null);
   // The failed save was one without a label, so Try again has no code to send.
   const [retrySkip, setRetrySkip] = useState(false);
+  // A labelled save for this book whose answer went missing may have made the copy, so it is not offered without a label.
+  const [unsure, setUnsure] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   // A camera the person refused is not asked for again after each book.
   const cameraDenied = useRef(false);
@@ -217,6 +219,7 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
     seq.current++;
     freshId.current = null;
     setRetrySkip(false);
+    setUnsure(false);
     setIsbn(null);
     setBook(null);
     setTyped({ title: "", author: "" });
@@ -327,6 +330,7 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
       if (mine !== seq.current || !live.current) return;
       const why = e instanceof ApiError ? e.rejected : null;
       const existing = "copyId" in p.how;
+      if (unknownFailure(e)) setUnsure(true);
       // A replace whose answer was lost may have landed, and a retry of it is then refused as label-in-use.
       // Re-read the copy first: if it already carries the label sent, the replace is done.
       if ("replacing" in p.how && (unknownFailure(e) || (why === "label-in-use" && label !== p.how.replacing))) {
@@ -386,11 +390,17 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
   async function saveUnlabelled(p: Pending, collectionId: string | undefined) {
     // Only a new copy: one already on a shelf (a same-ISBN import, a pick from a list, ?copy=) would be made twice.
     if (inFlight.current || p.stays !== null || "copyId" in p.how) return;
+    // Made before anything is in flight: randomUUID throws outside a secure context, and a label must still be usable.
+    try {
+      freshId.current ??= crypto.randomUUID();
+    } catch {
+      setNotice("This can't be added without a label here. Scan a label instead.");
+      return;
+    }
+    // Read once: a loop's Start over clears the id before this answer is looked at.
+    const sent = freshId.current;
     inFlight.current = true;
     const mine = seq.current;
-    // Read once: a loop's Start over clears the id before this answer is looked at.
-    freshId.current ??= crypto.randomUUID();
-    const sent = freshId.current;
     setCode(null);
     setRetrySkip(true);
     setNotice(undefined);
@@ -769,7 +779,7 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
             </>
           )}
           {/* Not at home: the book goes on the shelf now and is labelled later. Only ever a new copy. */}
-          {pending.stays === null && !unknown(pending) && pick !== "new" && (
+          {pending.stays === null && !unknown(pending) && pick !== "new" && !unsure && (
             <p><button type="button" className="link" onClick={() => withoutLabel(pending)}>Add without a label</button></p>
           )}
         </>
