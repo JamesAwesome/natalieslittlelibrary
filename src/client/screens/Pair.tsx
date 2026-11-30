@@ -3,7 +3,7 @@ import type { BookInfo, CollectionSummary, CopyView, Member, ShelfItem } from ".
 import { cleanCollectionName } from "../../shared/collectionName";
 import { toIsbn13 } from "../../shared/isbn";
 import { parseLabelLink } from "../../shared/labelCode";
-import { addCopy, ApiError, createCollection, getCandidates, getCopy, labelCopy, lookupBook, myCollections, relabelCopy } from "../api";
+import { addCopy, addUnlabelledCopy, ApiError, createCollection, getCandidates, getCopy, labelCopy, lookupBook, myCollections, relabelCopy } from "../api";
 import { Scanner, type ScannerProblem } from "../scanner";
 import { Book, Cover, Name } from "./BookCard";
 import { APP_NAME } from "../shell";
@@ -23,7 +23,8 @@ const MAX_AUTHOR = 200;
 type Typed = { title: string; author: string };
 // What gets saved is decided where the person decides it and passed along, never re-read from state.
 // `replacing` is the copy's live code as read, so the server can refuse if it has changed since.
-type Payload = { isbn: string } | { title: string; authors: string[] } | { copyId: string } | { copyId: string; replacing: string };
+// A typed title keeps the ISBN already in hand, for an add without a label only: a later scan of the barcode must find it.
+type Payload = { isbn: string } | { title: string; authors: string[]; isbn?: string } | { copyId: string } | { copyId: string; replacing: string };
 // `stays` is null for a new copy; otherwise the collection an existing copy stays in (name null when it has none).
 type Pending = { how: Payload; stays: { name: string | null } | null };
 
@@ -94,12 +95,18 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
   const [pending, setPending] = useState<Pending | null>(null);
   const [problem, setProblem] = useState<ScannerProblem | null>(null);
   const [notice, setNotice] = useState<string | undefined>(undefined);
-  const [stays, setStays] = useState<{ name: string; label: string } | null>(null);
+  const [stays, setStays] = useState<{ name: string; href: string } | null>(null);
   // The label read and the payload it was read for, held together until the person confirms the replace.
   const [toReplace, setToReplace] = useState<{ label: string; p: Pending } | null>(null);
-  // The book just paired on plain /pair, and how many this visit.
-  const [last, setLast] = useState<{ title: string; authors: string[]; coverUrl: string | null; label: string; stays: string | null } | null>(null);
+  // The book just paired or added on plain /pair, and how many this visit. "already" is a copy the server had before
+  // this add: it is linked to, not counted.
+  const [last, setLast] = useState<{ title: string; authors: string[]; coverUrl: string | null; href: string; kind: "paired" | "added" | "already"; stays: string | null } | null>(null);
   const [count, setCount] = useState(0);
+  // The id a new copy added without a label is made under: one per book, kept across retries so a save whose answer
+  // went missing is not made twice.
+  const freshId = useRef(crypto.randomUUID());
+  // The failed save was one without a label, so Try again has no code to send.
+  const [retrySkip, setRetrySkip] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   // A camera the person refused is not asked for again after each book.
   const cameraDenied = useRef(false);
@@ -207,6 +214,8 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
 
   function startOver() {
     seq.current++;
+    freshId.current = crypto.randomUUID();
+    setRetrySkip(false);
     setIsbn(null);
     setBook(null);
     setTyped({ title: "", author: "" });
@@ -272,6 +281,7 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
     inFlight.current = true;
     const mine = seq.current;
     setCode(label);
+    setRetrySkip(false);
     setNotice(undefined);
     setStays(null);
     go("saving");
@@ -281,7 +291,9 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
       if ("replacing" in p.how) saved = await relabelCopy(p.how.copyId, label, p.how.replacing);
       else if ("copyId" in p.how) saved = await labelCopy(p.how.copyId, label);
       else {
-        saved = await addCopy({ code: label, ...p.how, ...(collectionId !== undefined ? { collectionId } : {}) });
+        // A labelled add takes a typed title alone: the server reads a body with an ISBN as an ISBN add.
+        const facts = "title" in p.how ? { title: p.how.title, authors: p.how.authors } : { isbn: p.how.isbn };
+        saved = await addCopy({ code: label, ...facts, ...(collectionId !== undefined ? { collectionId } : {}) });
         // A scan that found an imported copy labels it where it is; the collection that was picked did not apply.
         if (collectionId !== undefined && saved.collection != null && saved.collection.id !== collectionId) stayed = { name: saved.collection.name };
       }
@@ -296,14 +308,14 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
           setLinked(null);
           setStale(false);
           // An existing copy (same-ISBN import, or one picked from a list) stays in its collection, as does one that landed elsewhere.
-          setLast({ title: saved.book.title, authors: saved.book.authors, coverUrl: saved.book.coverUrl, label, stays: stayed?.name ?? p.stays?.name ?? null });
+          setLast({ title: saved.book.title, authors: saved.book.authors, coverUrl: saved.book.coverUrl, href: `/b/${label}`, kind: "paired", stays: stayed?.name ?? p.stays?.name ?? null });
           setCount((n) => n + 1);
           heading.current?.focus();
         }
         return;
       }
       if (stayed !== null) {
-        if (mine === seq.current && live.current) setStays({ name: stayed.name, label });
+        if (mine === seq.current && live.current) setStays({ name: stayed.name, href: `/b/${label}` });
         return;
       }
       // Stay in flight once saved: the page is leaving, and a second tap must not save again.
@@ -368,6 +380,72 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
     }
   }
 
+  // A new copy put on the shelf with no label, to be labelled at home. It mirrors `save`: the same guards, the same
+  // collection rules, and the same way back to scanning or off to the book.
+  async function saveUnlabelled(p: Pending, collectionId: string | undefined) {
+    // Only a new copy: one already on a shelf (a same-ISBN import, a pick from a list, ?copy=) would be made twice.
+    if (inFlight.current || p.stays !== null || "copyId" in p.how) return;
+    inFlight.current = true;
+    const mine = seq.current;
+    // Read once: a loop's Start over makes the next book's id before this answer is looked at.
+    const sent = freshId.current;
+    setCode(null);
+    setRetrySkip(true);
+    setNotice(undefined);
+    setStays(null);
+    go("saving");
+    try {
+      const saved = await addUnlabelledCopy({ copyId: sent, ...p.how, ...(collectionId !== undefined ? { collectionId } : {}) });
+      // The server may answer with a copy it already had: one that landed under this id on an earlier try is this add,
+      // one under another id (the same ISBN, added at the same time) was already on the shelf.
+      const already = saved.copyId !== sent;
+      const stayed = collectionId !== undefined && saved.collection != null && saved.collection.id !== collectionId ? { name: saved.collection.name } : null;
+      if (collectionId !== undefined && member !== null && stayed === null) writePick(member.id, collectionId);
+      const href = `/copies/${encodeURIComponent(saved.copyId)}`;
+      if (loops) {
+        inFlight.current = false;
+        if (mine === seq.current && live.current) {
+          startOver();
+          setStale(false);
+          setLast({ title: saved.book.title, authors: saved.book.authors, coverUrl: saved.book.coverUrl, href, kind: already ? "already" : "added", stays: stayed?.name ?? null });
+          if (!already) setCount((n) => n + 1);
+          heading.current?.focus();
+        }
+        return;
+      }
+      if (stayed !== null) {
+        if (mine === seq.current && live.current) setStays({ name: stayed.name, href });
+        return;
+      }
+      // Stay in flight once saved: the page is leaving, and a second tap must not save again.
+      if (mine === seq.current && live.current) location.assign(href);
+      return;
+    } catch (e) {
+      inFlight.current = false;
+      if (mine !== seq.current || !live.current) return;
+      const why = e instanceof ApiError ? e.rejected : null;
+      if (e instanceof ApiError && e.status === 401) {
+        setLost(true);
+      } else if (why === "not-found") {
+        // The collection was deleted since the list was read: drop it, keep the book, read the list again.
+        const rest = (colsRef.current ?? []).filter((c) => c.id !== collectionId);
+        if (colsRef.current !== null) {
+          colsRef.current = rest;
+          setCols(rest);
+          choose(defaultOf(rest));
+        }
+        go("label");
+        void afterGone();
+      } else if (why === "book-not-found") {
+        setNotice("We couldn't find that book. Type the title instead.");
+        go("type");
+      } else {
+        setNotice("Something went wrong saving that. Try again.");
+        go("failed");
+      }
+    }
+  }
+
   async function afterGone() {
     const mine = seq.current;
     const list = await loadCollections(true);
@@ -378,6 +456,13 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
   }
 
   // The collection for a new copy comes from the pick the person made; an existing copy stays where it is.
+  // "unknown" is a new copy while the member's collections are unknown; "new" is New collection… still uncreated.
+  function targetFor(p: Pending): string | undefined | "new" | "unknown" {
+    if (p.stays !== null) return undefined;
+    const list = colsRef.current;
+    if (list === null) return "unknown";
+    return list.length >= 2 ? pickRef.current : undefined;
+  }
   function withLabel(label: string, p: Pending) {
     if ("replacing" in p.how) {
       if (label === p.how.replacing) {
@@ -395,14 +480,10 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
       go("replaceconfirm");
       return;
     }
-    let target: string | undefined;
-    if (p.stays === null) {
-      const list = colsRef.current;
-      if (list === null) {
-        go("label");
-        return;
-      }
-      if (list.length >= 2) target = pickRef.current;
+    const target = targetFor(p);
+    if (target === "unknown") {
+      go("label");
+      return;
     }
     if (target === "new") {
       // Keep the code: once the collection is created it is one tap away.
@@ -411,6 +492,18 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
       return;
     }
     void save(label, p, target);
+  }
+  function withoutLabel(p: Pending) {
+    const target = targetFor(p);
+    if (target === "unknown") {
+      go("label");
+      return;
+    }
+    if (target === "new") {
+      setNotice("Create the new collection first, or pick another.");
+      return;
+    }
+    void saveUnlabelled(p, target);
   }
   // Once the payload is chosen: save now if the label is known and no collection needs asking, otherwise ask for it.
   // For a new copy the list is read first and decided from, never from what an earlier render saw.
@@ -447,7 +540,9 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
     setTyped(t);
     // A title means the person chose to type the book; an ISBN alone is looked up.
     if (t.title !== "") {
-      const how = { title: t.title, authors: t.author ? [t.author] : [] };
+      // The ISBN in the field (filled from the scan) or the one scanned, when it is one.
+      const kept = toIsbn13(rawIsbn) ?? (isbn !== null ? toIsbn13(isbn) : null);
+      const how = { title: t.title, authors: t.author ? [t.author] : [], ...(kept !== null ? { isbn: kept } : {}) };
       const mine = ++seq.current;
       go("looking");
       const r = await soft(getCandidates({ title: t.title }));
@@ -521,10 +616,15 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
             <>
               <Cover url={last.coverUrl} title={last.title} authors={last.authors} size="row" />
               <div className="pair-done-text">
-                <p>Paired <Name>{last.title}</Name>.{last.stays !== null && <> It stays in <Name>{last.stays}</Name>.</>}</p>
-                <p className="pair-tally">{count} paired this time</p>
+                <p>
+                  {last.kind === "paired" ? <>Paired <Name>{last.title}</Name>.</>
+                    : last.kind === "added" ? <>Added <Name>{last.title}</Name>. Put a label on it when you're home.</>
+                      : <><Name>{last.title}</Name> was already on your shelf.</>}
+                  {last.stays !== null && <> It stays in <Name>{last.stays}</Name>.</>}
+                </p>
+                {count > 0 && <p className="pair-tally">{count} paired this time</p>}
               </div>
-              <a href={`/b/${last.label}`}>See it</a>
+              <a href={last.href}>See it</a>
             </>
           )}
         </div>
@@ -666,6 +766,10 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
               }} />
             </>
           )}
+          {/* Not at home: the book goes on the shelf now and is labelled later. Only ever a new copy. */}
+          {pending.stays === null && !unknown(pending) && pick !== "new" && (
+            <p><button type="button" className="link" onClick={() => withoutLabel(pending)}>Add without a label</button></p>
+          )}
         </>
       )}
       {step === "replaceconfirm" && toReplace !== null && forCopy !== null && (
@@ -683,12 +787,14 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
       {step === "saving" && stays !== null && (
         <>
           <p role="status">This book was already in <Name>{stays.name}</Name>; it stays there.</p>
-          <p><a className="button" href={`/b/${stays.label}`}>Open it</a></p>
+          <p><a className="button" href={stays.href}>Open it</a></p>
         </>
       )}
-      {step === "failed" && code !== null && pending !== null && (
+      {step === "failed" && pending !== null && (retrySkip ? (
+        <p><button type="button" onClick={() => withoutLabel(pending)}>Try again</button></p>
+      ) : code !== null && (
         <p><button type="button" onClick={() => withLabel(code, pending)}>Try again</button></p>
-      )}
+      ))}
       {/* On plain /pair a book that can't be labelled ends only that book, not the run. */}
       {step !== "isbn" && step !== "saving" && (step !== "cannot" || loops) && step !== "copyloading" && (replace && copyId !== null ? (
         // Replace mode never opens the add flow: it cannot find a labelled copy, so it would make a second one.
