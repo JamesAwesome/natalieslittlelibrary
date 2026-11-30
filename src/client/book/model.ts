@@ -27,7 +27,8 @@ export function backFor(referrer: string, origin: string, copy: CopyView, tab: T
     case "mine":
       return { href: "/", label: "My books" };
     case "holding":
-      return { href: "/holding", label: "Holding" };
+      // Loans keeps its side in the address, so back from a loaned book lands on Loaned.
+      return url.searchParams.has("loaned") ? LOANED_BACK : tabRoot.holding;
     case "member":
       if (copy.owner !== null && route.id === copy.owner.id) return { href: `/members/${route.id}`, label: `${personLabel(copy.owner)}’s books` };
       break;
@@ -39,6 +40,7 @@ export function backFor(referrer: string, origin: string, copy: CopyView, tab: T
 }
 
 export type Back = { href: string; label: string };
+const LOANED_BACK: Back = { href: "/holding?loaned", label: "Loans" };
 
 // A way back saved with this history entry (so it outlives a reload, whose referrer is the page itself).
 // Only a target backFor could have produced for this copy is taken; anything else is ignored.
@@ -48,7 +50,7 @@ export function storedBack(state: unknown, copy: CopyView | null): Back | null {
   if (typeof back !== "object" || back === null) return null;
   const { href, label } = back as { href?: unknown; label?: unknown };
   if (typeof href !== "string" || typeof label !== "string") return null;
-  const possible: Back[] = [tabRoot.books, tabRoot.holding, tabRoot.friends, { href: "/", label: "My books" }, { href: "/holding", label: "Holding" }];
+  const possible: Back[] = [tabRoot.books, tabRoot.holding, tabRoot.friends, { href: "/", label: "My books" }, LOANED_BACK];
   if (copy?.owner) possible.push({ href: `/members/${copy.owner.id}`, label: `${personLabel(copy.owner)}’s books` });
   if (copy?.collection) possible.push({ href: `/collections/${copy.collection.id}`, label: copy.collection.name });
   return possible.find((p) => p.href === href && p.label === label) ?? null;

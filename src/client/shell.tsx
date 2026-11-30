@@ -7,7 +7,7 @@ export const APP_NAME = "Natalie's Little Library";
 
 export const tabRoot: Record<Tab, { href: string; label: string }> = {
   books: { href: "/", label: "My books" },
-  holding: { href: "/holding", label: "Holding" },
+  holding: { href: "/holding", label: "Loans" },
   pair: { href: "/pair", label: "Pair a book" },
   friends: { href: "/members", label: "Friends" },
   me: { href: "/me", label: "Me" },

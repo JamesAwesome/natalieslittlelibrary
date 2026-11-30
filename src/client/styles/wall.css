@@ -613,3 +613,72 @@ html[data-keyboard="open"] .alpha-rail {
     background: currentColor;
   }
 }
+
+/* Hallmark · component: summary switch (Loans) · genre: editorial · theme: the app's own tokens (tokens.css)
+ * states: default · hover (label underline) · focus (global ring) · active (1px press) · pressed (accent ring) ·
+ *         loading (blank count, height held) · error ("couldn't load") · success n/a
+ * contrast: ink 15.20:1 / 13.82:1 on paper-2; muted 5.74:1 / 7.13:1 on paper-2; accent ring 6.05:1 / 7.49:1 on paper-2
+ */
+
+/* Loans: two summaries that are also the switch between its walls. They share the Me tiles' look (paper-2, 8px),
+   and the side showing wears an accent ring. Each is one button, so it reads as "Loaned 3 books with 2 people". */
+.loan-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.wall-top .loan-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  text-align: left;
+}
+
+.wall-top .loan-tile[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.loan-tile-label {
+  font-weight: 600;
+}
+
+/* While loading, the count and its line stay as blank boxes in the tile's own column, so nothing grows when they fill. */
+.loan-tile-wait {
+  display: contents;
+}
+
+.loan-tile[aria-pressed="true"] .loan-tile-label {
+  color: var(--color-accent);
+}
+
+@media (hover: hover) {
+  .loan-tile:hover .loan-tile-label {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+.loan-tile-n {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.loan-tile-line {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

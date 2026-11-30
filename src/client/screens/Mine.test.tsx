@@ -168,7 +168,7 @@ test("no collections: the empty line with pair, import, friends and holding link
   expect(screen.getByRole("link", { name: "Pair a book" })).toHaveAttribute("href", "/pair");
   expect(screen.getByRole("link", { name: "Import from StoryGraph" })).toHaveAttribute("href", "/import");
   expect(screen.getByRole("link", { name: "Friends" })).toHaveAttribute("href", "/members");
-  expect(screen.getByRole("link", { name: "Holding" })).toHaveAttribute("href", "/holding");
+  expect(screen.getByRole("link", { name: "Loans" })).toHaveAttribute("href", "/holding");
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 

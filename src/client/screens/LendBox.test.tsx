@@ -182,7 +182,7 @@ test("a member and a placeholder with the same name are told apart by their grou
 test("members and people sit under their own headings", async () => {
   await typed("s");
   const on = within(group("On the app"));
-  expect(on.getByRole("radio", { name: "Sam sees it under Holding" })).toBeInTheDocument();
+  expect(on.getByRole("radio", { name: "Sam sees it under Loans" })).toBeInTheDocument();
   expect(on.queryByRole("radio", { name: /^Sarah\b/ })).not.toBeInTheDocument();
   const off = within(group("Not on the app"));
   expect(off.getByRole("radio", { name: "Sarah lent before" })).toBeInTheDocument();
@@ -237,7 +237,7 @@ test("group headings are level 2", async () => {
 
 test("a linked person's name offers their member under On the app", async () => {
   const onLend = await typed("sasha");
-  await userEvent.click(within(group("On the app")).getByRole("radio", { name: "Kim sees it under Holding" }));
+  await userEvent.click(within(group("On the app")).getByRole("radio", { name: "Kim sees it under Loans" }));
   await userEvent.click(lendButton("Lend to Kim"));
   expect(onLend).toHaveBeenCalledWith({ member: "3" });
 });
@@ -252,7 +252,7 @@ test("a name over 60 characters says so and offers nothing", async () => {
 test("an NFD member name is suggested when typed as NFC", async () => {
   vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, { id: "5", name: "Jose\u0301", pictureUrl: null }] });
   const onLend = await typed("Jos\u00e9");
-  await userEvent.click(await screen.findByRole("radio", { name: /^Jose\u0301 sees it under Holding/ }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^Jose\u0301 sees it under Loans/ }));
   await userEvent.click(lendButton(/^Lend to Jose\u0301/));
   expect(onLend).toHaveBeenCalledWith({ member: "5" });
 });
@@ -308,7 +308,7 @@ test("a manual pick wins over the automatic one", async () => {
   vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, sam, { id: "7", name: "Samantha", pictureUrl: null }] });
   const onLend = await typed("sam");
   await screen.findByRole("radio", { name: /^Sam\b/ });
-  expect(radio(/^Sam sees it under Holding/)).toBeChecked();
+  expect(radio(/^Sam sees it under Loans/)).toBeChecked();
   await userEvent.click(radio(/^Samantha\b/));
   await userEvent.click(lendButton("Lend to Samantha"));
   expect(onLend.mock.calls).toEqual([[{ member: "7" }]]);
@@ -317,7 +317,7 @@ test("a manual pick wins over the automatic one", async () => {
 test("tapping the already auto-picked row keeps it picked when the text changes", async () => {
   vi.mocked(api.listMembers).mockResolvedValue({ members: [owner, sam, { id: "7", name: "Samantha", pictureUrl: null }] });
   await typed("sam");
-  await userEvent.click(await screen.findByRole("radio", { name: /^Sam sees it under Holding/ }));
+  await userEvent.click(await screen.findByRole("radio", { name: /^Sam sees it under Loans/ }));
   await userEvent.type(screen.getByRole("textbox"), "{Backspace}");
   expect(lendButton("Lend to Sam")).toBeEnabled();
 });

@@ -38,12 +38,12 @@ describe("backFor", () => {
   test("a wall on this site goes back to that wall", () => {
     expect(backFor(`${origin}/`, origin, copy(), "friends")).toEqual({ href: "/", label: "My books" });
     expect(backFor(`${origin}/mine`, origin, copy(), "friends")).toEqual({ href: "/", label: "My books" });
-    expect(backFor(`${origin}/holding`, origin, copy(), "books")).toEqual({ href: "/holding", label: "Holding" });
+    expect(backFor(`${origin}/holding`, origin, copy(), "books")).toEqual({ href: "/holding", label: "Loans" });
     expect(backFor(`${origin}/members/2`, origin, copy(), "friends")).toEqual({ href: "/members/2", label: "Ann’s books" });
     expect(backFor(`${origin}/collections/k1`, origin, copy(), "books")).toEqual({ href: "/collections/k1", label: "Home library" });
   });
   test("a query, hash or trailing slash on the wall's address doesn't matter", () => {
-    expect(backFor(`${origin}/holding/?x=1#y`, origin, copy(), "books")).toEqual({ href: "/holding", label: "Holding" });
+    expect(backFor(`${origin}/holding/?x=1#y`, origin, copy(), "books")).toEqual({ href: "/holding", label: "Loans" });
   });
   test("a removed owner's wall reads through personLabel", () => {
     const c = copy({ owner: { ...ann, removed: true } });
@@ -67,7 +67,7 @@ describe("storedBack", () => {
   test("takes a target backFor could have produced for this copy", () => {
     expect(storedBack({ back: { href: "/members/2", label: "Ann’s books" } }, copy())).toEqual({ href: "/members/2", label: "Ann’s books" });
     expect(storedBack({ other: 1, back: { href: "/collections/k1", label: "Home library" } }, copy())).toEqual({ href: "/collections/k1", label: "Home library" });
-    expect(storedBack({ back: { href: "/holding", label: "Holding" } }, copy())).toEqual({ href: "/holding", label: "Holding" });
+    expect(storedBack({ back: { href: "/holding", label: "Loans" } }, copy())).toEqual({ href: "/holding", label: "Loans" });
     expect(storedBack({ back: tabRoot.friends }, null)).toEqual(tabRoot.friends);
   });
   test("ignores anything else", () => {

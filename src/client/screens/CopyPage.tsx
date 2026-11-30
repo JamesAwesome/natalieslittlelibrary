@@ -300,7 +300,7 @@ function Page(props: Props) {
   const inFlight = useRef(false);
   const live = useRef(true);
 
-  // Decided once the view is in: a copy is under Books if mine, Holding if I have it, Friends otherwise.
+  // Decided once the view is in: a copy is under Books if mine, Loans if I have it, Friends otherwise.
   let tab: Tab | undefined;
   if (member !== null && !lost && view !== undefined) {
     if (view.kind !== "copy") tab = "books";
@@ -309,7 +309,7 @@ function Page(props: Props) {
     else tab = "friends";
   }
   // The tab and the way back are decided once, when the view first comes in, and stay for the visit:
-  // a claim that makes me the holder doesn't move the page to Holding, and a move or a give doesn't change where Back goes.
+  // a claim that makes me the holder doesn't move the page to Loans, and a move or a give doesn't change where Back goes.
   // The way back is also saved with this history entry: a reload (App reloads a page restored from the back-forward cache)
   // has the page itself as its referrer, so the saved one is preferred, if it is one this page could have made.
   const [pinned, setPinned] = useState<{ tab: Tab; back: Back } | undefined>(undefined);

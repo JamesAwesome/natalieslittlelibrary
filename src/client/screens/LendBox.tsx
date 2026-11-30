@@ -7,7 +7,7 @@ import { Name } from "./BookCard";
 type Choice = { key: string; group: "app" | "off" | "new"; label: string; note: string; to: LendTo; isNew?: boolean };
 type Loaded = { ownerName: string | null; members: Person[]; unlinked: { id: string; name: string }[]; linked: { name: string; member: Person }[] };
 
-const ON_APP_NOTE = "sees it under Holding";
+const ON_APP_NOTE = "sees it under Loans";
 const fold = (s: string) => s.normalize("NFC").toLowerCase();
 const keyOf = (name: string) => cleanName(name)?.key ?? name.trim().normalize("NFC").toLowerCase();
 

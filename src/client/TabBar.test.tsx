@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { TabBar } from "./TabBar";
 
-const hrefs = [["Books", "/"], ["Holding", "/holding"], ["Pair", "/pair"], ["Friends", "/members"], ["Me", "/me"]] as const;
+const hrefs = [["Books", "/"], ["Loans", "/holding"], ["Pair", "/pair"], ["Friends", "/members"], ["Me", "/me"]] as const;
 
 test("five links in order, with their addresses", () => {
   render(<TabBar active={null} />);
@@ -92,7 +92,7 @@ test("a modified or middle click opens normally", () => {
 test("tapping a tab that isn't active navigates", () => {
   history.replaceState(null, "", "/");
   render(<TabBar active="books" />);
-  expect(tap("Holding")).toBe(false);
+  expect(tap("Loans")).toBe(false);
   expect(scrollTo).not.toHaveBeenCalled();
 });
 
