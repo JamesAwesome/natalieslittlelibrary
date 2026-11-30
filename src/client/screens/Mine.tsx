@@ -15,7 +15,7 @@ import { useLoaded } from "./useLoaded";
 
 type Wall = { collections: CollectionSummary[]; items: ShelfItem[]; failed: number };
 
-async function loadWall(): Promise<Wall> {
+export async function loadWall(): Promise<Wall> {
   const { collections } = await myCollections();
   return { collections, ...(await loadShelves(collections)) };
 }
@@ -235,7 +235,7 @@ export function Mine({ member, returnTo }: { member: Member | null; returnTo: st
             <li><a href="/pair">Pair a book</a></li>
             <li><a href="/import">Import from StoryGraph</a></li>
             <li><a href="/members">Friends</a></li>
-            <li><a href="/holding">Holding</a></li>
+            <li><a href="/holding">Loans</a></li>
           </ul>
         </>
       )}

@@ -7,6 +7,7 @@ import { BookBack, BookHead, Copy, PublicBook } from "../screens/CopyPage";
 import { LendBox } from "../screens/LendBox";
 import { MeTools } from "../screens/Me";
 import { MeStats } from "../screens/MeStats";
+import { Holding } from "../screens/Holding";
 import { FriendRows, OffAppRows } from "../screens/Members";
 import { TabBar } from "../TabBar";
 import "../styles/index.css";
@@ -131,7 +132,7 @@ function FixtureWall() {
     <>
       <main>
         <CoverWall
-          kind={kind} title={kind === "holding" ? "Holding" : kind === "mine" ? "My books" : "Ann"}
+          kind={kind} title={kind === "holding" ? "Loans" : kind === "mine" ? "My books" : "Ann"}
           items={params.has("empty") || loading ? [] : WALL} collections={loading ? [] : WALL_COLLECTIONS} filter={filter} onFilter={setFilter}
           onNewCollection={() => {}} loading={loading}
           top={params.has("owned") && kind.endsWith("collection") ? (loading ? <p aria-hidden="true">{"\u00a0"}</p> : <p>Owned by <Name>Ann</Name></p>) : undefined}
@@ -314,7 +315,40 @@ function FormsView() {
   );
 }
 
-const VIEWS: Record<string, () => React.JSX.Element> = { book: BookView, friends: FriendsView, covers: Covers, tabbar: TabBarView, wall: WallView, forms: FormsView, me: MeView, lend: LendView };
+
+// The Loans tab with its reads stubbed: half the wall held from Ann and Sarah's family, a third of it lent out.
+// &side=loaned opens on Loaned; &failmine fails the read of your own wall.
+const L_ANN = { id: "2", name: "Ann", pictureUrl: null };
+const L_ME = { id: "1", name: "Natalie", pictureUrl: null };
+const PREVIEW_MEMBER = { ...L_ME, email: "n@example.com", isAdmin: true };
+function LoansView() {
+  document.getElementById("root")?.classList.add("has-tab-bar");
+  useState(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get("side") === "loaned") history.replaceState(null, "", `${location.pathname}?loaned&${params}`);
+    const held = WALL.slice(0, 7).map((it, i) => ({ ...it, copyId: `h${i}`, home: false, owner: i % 2 ? L_ANN : { id: "5", name: "Sarah’s dad", pictureUrl: null } }));
+    const mine = WALL.slice(7).map((it, i) => (i % 3 !== 0 ? { ...it, owner: L_ME, home: true, holder: null }
+      : { ...it, owner: L_ME, home: false, holder: i % 2 ? { kind: "member" as const, person: L_ANN } : { kind: "person" as const, id: "p1", name: "Sarah" } }));
+    window.fetch = (input) => {
+      const path = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      if (path === "/api/holding") return Promise.resolve(Response.json({ items: held }));
+      if (path === "/api/collections/mine") {
+        return params.has("failmine") ? Promise.resolve(new Response("", { status: 500 }))
+          : Promise.resolve(Response.json({ owner: L_ME, collections: BOOK_COLLECTIONS.slice(0, 1) }));
+      }
+      if (path.startsWith("/api/collections/")) return Promise.resolve(Response.json({ collection: BOOK_COLLECTIONS[0], owner: L_ME, items: mine }));
+      return Promise.reject(new Error(path));
+    };
+  });
+  return (
+    <>
+      <main><Holding member={PREVIEW_MEMBER} returnTo="/holding" /></main>
+      <TabBar active="holding" />
+    </>
+  );
+}
+
+const VIEWS: Record<string, () => React.JSX.Element> = { book: BookView, friends: FriendsView, covers: Covers, tabbar: TabBarView, wall: WallView, forms: FormsView, me: MeView, lend: LendView, loans: LoansView };
 const name = new URLSearchParams(location.search).get("view") ?? "";
 const View = VIEWS[name];
 

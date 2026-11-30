@@ -371,13 +371,13 @@ test("the import screen is routed", async () => {
 
 const main = () => screen.queryByRole("navigation", { name: "Main" });
 
-test("signed in at /holding, the Main navigation is there and Holding is current", async () => {
+test("signed in at /holding, the Main navigation is there and Loans is current", async () => {
   vi.mocked(api.getMe).mockResolvedValue(natalie);
   vi.mocked(api.getHolding).mockResolvedValue({ items: [] });
   at("/holding");
   render(<App />);
   const nav = await screen.findByRole("navigation", { name: "Main" });
-  expect(within(nav).getByRole("link", { name: "Holding" })).toHaveAttribute("aria-current", "page");
+  expect(within(nav).getByRole("link", { name: "Loans" })).toHaveAttribute("aria-current", "page");
   expect(within(nav).getAllByRole("link")).toHaveLength(5);
 });
 

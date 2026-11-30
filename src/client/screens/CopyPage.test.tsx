@@ -1079,7 +1079,8 @@ test("reached by id, a friend's book offers Ask as the main button, never claim"
 
 test.each([
   ["a wall of mine", "/", "Back to My books", "/"],
-  ["Holding", "/holding", "Back to Holding", "/holding"],
+  ["Loans", "/holding", "Back to Loans", "/holding"],
+  ["Loaned", "/holding?loaned", "Back to Loans", "/holding?loaned"],
   ["the owner's wall", "/members/2", "Back to Ann’s books", "/members/2"],
   ["another member's wall", "/members/9", "Back to Friends", "/members"],
   ["another site", "https://elsewhere.test/holding", "Back to Friends", "/members"],
@@ -1215,7 +1216,7 @@ test("a saved way back that this page could not have made is ignored", async () 
   referrer(`${location.origin}/holding`);
   vi.mocked(api.getLabel).mockResolvedValue(asCopy(copyView({ actions: [] })));
   show();
-  expect(await screen.findByRole("link", { name: "Back to Holding" })).toHaveAttribute("href", "/holding");
+  expect(await screen.findByRole("link", { name: "Back to Loans" })).toHaveAttribute("href", "/holding");
 });
 
 test("a blank label's pairing link and sign-in sit in the main button's place", async () => {

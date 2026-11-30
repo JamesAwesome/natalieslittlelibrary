@@ -6,7 +6,7 @@ import { useKeepInView } from "./keepInView";
 import { anchorTop, WALL_ANCHOR } from "./memory";
 import { ALL, applyFilter, countLine, groupByLetter, showRail, type Status, type WallFilter } from "./model";
 
-export type WallKind = "mine" | "friend" | "holding" | "my-collection" | "friend-collection";
+export type WallKind = "mine" | "friend" | "holding" | "loaned" | "my-collection" | "friend-collection";
 
 type Props = {
   kind: WallKind;
@@ -18,6 +18,8 @@ type Props = {
   collections?: CollectionRef[];
   /** Alerts and the requests bar, between the count line and the chips. */
   top?: ReactNode;
+  /** The screen gives its own counts (Loans' summary), so the wall's count line is left out. */
+  noCount?: boolean;
   /** Some shelves failed to load, so the count would be wrong. */
   incomplete?: boolean;
   onNewCollection?: () => void;
@@ -40,7 +42,7 @@ const letterId = (l: string) => `letter-${l === "#" ? "hash" : l}`;
 function note(kind: WallKind, it: ShelfItem): ReactNode {
   if (kind === "holding") return it.owner ? <>From <Name>{personLabel(it.owner)}</Name></> : "No owner";
   if (it.home) return null;
-  if ((kind === "mine" || kind === "my-collection") && it.holder) return <>With <Name>{holderLabel(it.holder)}</Name></>;
+  if ((kind === "mine" || kind === "my-collection" || kind === "loaned") && it.holder) return <>With <Name>{holderLabel(it.holder)}</Name></>;
   return "Out";
 }
 
@@ -71,8 +73,8 @@ export function CoverWall(props: Props) {
       data-rail={railRoom || (reserve && kind === "mine") ? "" : undefined}>
       <h1 ref={props.headingRef} tabIndex={props.headingRef ? -1 : undefined}><Name>{title}</Name></h1>
       {/* While loading: the real boxes, empty, so the first cover lands where it will stay. */}
-      {loading && <p className="wall-count" aria-hidden="true">{"\u00a0"}</p>}
-      {!props.incomplete && !loading && items.length > 0 && <p className="wall-count">{countLine(shown, owner)}</p>}
+      {loading && !props.noCount && <p className="wall-count" aria-hidden="true">{"\u00a0"}</p>}
+      {!props.noCount && !props.incomplete && !loading && items.length > 0 && <p className="wall-count">{countLine(shown, owner)}</p>}
       {props.top && <div className="wall-top">{props.top}</div>}
       {/* Where the chips row (or the grid) starts in the page: the place a wall restores to is measured from here,
           so what sits above it (an open list, a form) can differ between visits. Not sticky, so never moves. */}

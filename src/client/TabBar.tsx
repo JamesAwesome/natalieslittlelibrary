@@ -28,7 +28,7 @@ const icons: Record<Tab, ReactNode> = {
   me: <path className="fill" d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
 };
 
-const order: [Tab, string][] = [["books", "Books"], ["holding", "Holding"], ["pair", "Pair"], ["friends", "Friends"], ["me", "Me"]];
+const order: [Tab, string][] = [["books", "Books"], ["holding", "Loans"], ["pair", "Pair"], ["friends", "Friends"], ["me", "Me"]];
 
 // Tapping the tab you're on, on that tab's own page, scrolls to the top instead of reloading.
 function scrollToTop(tab: Tab, active: Tab | null, e: MouseEvent<HTMLAnchorElement>) {
