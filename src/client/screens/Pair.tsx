@@ -103,8 +103,9 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
   const [last, setLast] = useState<{ title: string; authors: string[]; coverUrl: string | null; href: string; kind: "paired" | "added" | "already"; stays: string | null } | null>(null);
   const [count, setCount] = useState(0);
   // The id a new copy added without a label is made under: one per book, kept across retries so a save whose answer
-  // went missing is not made twice.
-  const freshId = useRef(crypto.randomUUID());
+  // went missing is not made twice. Made only when such a save starts: randomUUID throws outside a secure context,
+  // and that must not stop a labelled pair.
+  const freshId = useRef<string | null>(null);
   // The failed save was one without a label, so Try again has no code to send.
   const [retrySkip, setRetrySkip] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -214,7 +215,7 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
 
   function startOver() {
     seq.current++;
-    freshId.current = crypto.randomUUID();
+    freshId.current = null;
     setRetrySkip(false);
     setIsbn(null);
     setBook(null);
@@ -387,7 +388,8 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
     if (inFlight.current || p.stays !== null || "copyId" in p.how) return;
     inFlight.current = true;
     const mine = seq.current;
-    // Read once: a loop's Start over makes the next book's id before this answer is looked at.
+    // Read once: a loop's Start over clears the id before this answer is looked at.
+    freshId.current ??= crypto.randomUUID();
     const sent = freshId.current;
     setCode(null);
     setRetrySkip(true);
@@ -540,8 +542,8 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
     setTyped(t);
     // A title means the person chose to type the book; an ISBN alone is looked up.
     if (t.title !== "") {
-      // The ISBN in the field (filled from the scan) or the one scanned, when it is one.
-      const kept = toIsbn13(rawIsbn) ?? (isbn !== null ? toIsbn13(isbn) : null);
+      // The ISBN field as it stands (filled from the scan), when it is one: a cleared field says that number was wrong.
+      const kept = toIsbn13(rawIsbn);
       const how = { title: t.title, authors: t.author ? [t.author] : [], ...(kept !== null ? { isbn: kept } : {}) };
       const mine = ++seq.current;
       go("looking");

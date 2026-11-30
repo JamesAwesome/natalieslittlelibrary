@@ -2037,7 +2037,7 @@ test("a copy answered under another id was already on the shelf: its own link, a
   expect(wantOf()).toBe("isbn");
 });
 
-test("a typed title keeps the scanned ISBN even when the field is cleared", async () => {
+test("a typed title sends no ISBN once the scanned one is cleared from the field", async () => {
   vi.mocked(api.lookupBook).mockResolvedValue({ book: null });
   echo();
   show();
@@ -2048,7 +2048,7 @@ test("a typed title keeps the scanned ISBN even when the field is cleared", asyn
   await click("Continue");
   await addBare();
   await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1));
-  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: [], isbn: "9780000000002" });
+  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: [] });
 });
 
 test("a typed title with a typed ISBN-10 sends it in 13-digit form", async () => {
@@ -2070,4 +2070,20 @@ test("a lost session on Add without a label shows sign-in", async () => {
   await click("Yes");
   await addBare();
   expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeInTheDocument();
+});
+
+test("a labelled pair works where randomUUID throws: no copy id is made for it", async () => {
+  const uuid = vi.spyOn(crypto, "randomUUID").mockImplementation(() => { throw new Error("not a secure context"); });
+  try {
+    vi.mocked(api.addCopy).mockResolvedValue(copy);
+    show();
+    await pairOnce();
+    await findPara("Paired Dune.");
+    await pairOnce("stub other label");
+    await waitFor(() => expect(api.addCopy).toHaveBeenCalledTimes(2));
+    expect(para("2 paired this time")).toBeInTheDocument();
+    expect(uuid).not.toHaveBeenCalled();
+  } finally {
+    uuid.mockRestore();
+  }
 });
