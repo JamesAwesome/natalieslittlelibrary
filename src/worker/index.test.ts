@@ -887,6 +887,19 @@ test("approve, release and adopt answer the copy, with no body needed", async ()
   expect((await send("POST", "/api/labels/t7k2q9xzmb/adopt", f.cookie)).status).toBe(404);
 });
 
+test("POST /api/copies without a code adds an unlabelled copy", async () => {
+  const f = await writeFixture();
+  const copyId = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const body = { copyId, title: "T", authors: ["A"] };
+  const res = await send("POST", "/api/copies", f.cookie, body);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ copyId, code: null });
+  const again = await send("POST", "/api/copies", f.cookie, body);
+  expect(again.status).toBe(200);
+  expect(await again.json()).toMatchObject({ copyId });
+  expect((await send("POST", "/api/copies", f.cookie, { title: "T", authors: ["A"] })).status).toBe(400);
+});
+
 test("move puts a copy in another of the owner's collections and answers without a code", async () => {
   const f = await writeFixture();
   const res = await send("POST", `/api/copies/${f.home}/move`, f.cookie, { collectionId: f.spare });

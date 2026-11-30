@@ -11,7 +11,7 @@ import { createRelabel } from "./relabel";
 import { createSheetReads } from "./sheets";
 import { createStats } from "./stats";
 import { createShelfReads, holderOf, inCollection, personOf, type HolderColumns } from "./shelves";
-import { BLANK, cleanText, createUnlabelled, MAX_AUTHOR, MAX_AUTHORS, MAX_TITLE } from "./unlabelled";
+import { BLANK, cleanText, createUnlabelled, MAX_AUTHOR, MAX_AUTHORS, MAX_TITLE, oldestUnlabelledFor } from "./unlabelled";
 
 export type AddInput = {
   code: string;
@@ -39,11 +39,21 @@ export function parseLendTo(raw: unknown): LendTo | null {
   return null;
 }
 
+export type AddUnlabelledInput = {
+  copyId: string; // made by the client and kept across retries, so a repeat answers with the copy instead of making another
+  book: { isbn: string } | { title: string; authors: string[] };
+  collectionId?: string | null; // one of the adder's own; absent or null means their default
+};
+
+const COPY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 type Fragment = { sql: string; binds: unknown[] };
 
 export interface Ledger {
   mintLabels(member: Member, count: number): Promise<{ code: string; url: string }[] | Rejection>;
   add(owner: Member, input: AddInput): Promise<CopyView | Rejection>;
+  // Makes one unlabelled copy, owned and held by the adder; a repeat of the copy id, or an ISBN they already have unlabelled, answers with that copy.
+  addUnlabelled(owner: Member, input: AddUnlabelledInput): Promise<CopyView | Rejection>;
   view(code: string, viewer: Member | null): Promise<LabelView>;
   act(viewer: Member, action: ActInput): Promise<CopyView | Rejection>;
   viewCopy(copyId: string, viewer: Member): Promise<CopyView | Rejection>; // code null, no claim
@@ -282,29 +292,47 @@ export function createLedger(deps: LedgerDeps): Ledger {
     };
   }
 
+  // The book a request names: an ISBN, or a typed title and authors. Null when the form is not one of those.
+  function readBook(form: unknown): { isbn: string | null; title: string; authors: string[] } | null {
+    if (typeof form !== "object" || form === null) return null;
+    const f = form as Record<string, unknown>;
+    if ("isbn" in f) {
+      const isbn = typeof f.isbn === "string" ? toIsbn13(f.isbn) : null;
+      return isbn === null ? null : { isbn, title: "", authors: [] };
+    }
+    if ("title" in f) {
+      const t = cleanText(f.title, MAX_TITLE);
+      if (t === null || !Array.isArray(f.authors) || f.authors.length > MAX_AUTHORS) return null;
+      const cleaned = f.authors.map((a) => cleanText(a, MAX_AUTHOR));
+      if (cleaned.some((a) => a === null)) return null;
+      return { isbn: null, title: t, authors: cleaned as string[] };
+    }
+    return null;
+  }
+
+  // The books row to write for it, or null `newBook` when the ISBN's row exists; null when the ISBN cannot be found.
+  async function factsFor(book: { isbn: string | null; title: string; authors: string[] }): Promise<{ newBook: BookInfo | null } | null> {
+    const { isbn } = book;
+    if (isbn === null) return { newBook: { isbn: null, title: book.title, authors: book.authors, coverUrl: null } };
+    const existing = await db.prepare("select 1 as found from books where isbn = ?").bind(isbn).first();
+    if (existing) return { newBook: null };
+    let facts: ReturnType<typeof cleanBookFacts> = null;
+    try {
+      facts = cleanBookFacts(await lookup(isbn));
+    } catch {
+      // A lookup that fails is the same as a book it cannot find.
+    }
+    return facts ? { newBook: { isbn, ...facts } } : null;
+  }
+
   async function add(owner: Member, input: AddInput): Promise<CopyView | Rejection> {
     if (typeof input !== "object" || input === null || typeof input.code !== "string") return { rejected: "invalid" };
     const code = parseLabelLink(input.code);
     const collectionId = input.collectionId ?? null;
     if (collectionId !== null && typeof collectionId !== "string") return { rejected: "invalid" };
-    const form = input.book as unknown as Record<string, unknown> | null;
-    if (typeof form !== "object" || form === null) return { rejected: "invalid" };
-    let isbn: string | null = null;
-    let title = "";
-    let authors: string[] = [];
-    if ("isbn" in form) {
-      isbn = typeof form.isbn === "string" ? toIsbn13(form.isbn) : null;
-      if (isbn === null) return { rejected: "invalid" };
-    } else if ("title" in form) {
-      const t = cleanText(form.title, MAX_TITLE);
-      if (t === null || !Array.isArray(form.authors) || form.authors.length > MAX_AUTHORS) return { rejected: "invalid" };
-      const cleaned = form.authors.map((a) => cleanText(a, MAX_AUTHOR));
-      if (cleaned.some((a) => a === null)) return { rejected: "invalid" };
-      title = t;
-      authors = cleaned as string[];
-    } else {
-      return { rejected: "invalid" };
-    }
+    const read = readBook(input.book);
+    if (read === null) return { rejected: "invalid" };
+    const { isbn } = read;
 
     if (code === null) return { rejected: "label-unknown" };
     const label = await db.prepare("select copy_id from labels where code = ?").bind(code).first<{ copy_id: string | null }>();
@@ -317,22 +345,9 @@ export function createLedger(deps: LedgerDeps): Ledger {
       if (bound !== null) return bound;
     }
 
-    let newBook: BookInfo | null = null; // set when a books row has to be written
-    if (isbn !== null) {
-      const existing = await db.prepare("select 1 as found from books where isbn = ?").bind(isbn).first();
-      if (!existing) {
-        let facts: ReturnType<typeof cleanBookFacts> = null;
-        try {
-          facts = cleanBookFacts(await lookup(isbn));
-        } catch {
-          // A lookup that fails is the same as a book it cannot find.
-        }
-        if (!facts) return { rejected: "book-not-found" };
-        newBook = { isbn, ...facts };
-      }
-    } else {
-      newBook = { isbn: null, title, authors, coverUrl: null };
-    }
+    const facts = await factsFor(read);
+    if (facts === null) return { rejected: "book-not-found" };
+    const { newBook } = facts;
 
     const at = now();
     const copyId = crypto.randomUUID();
@@ -420,6 +435,101 @@ export function createLedger(deps: LedgerDeps): Ledger {
     const v = await view(code, owner);
     if (v.kind !== "copy") throw new Error("a label just bound has no copy");
     return v.copy;
+  }
+
+  async function addUnlabelled(owner: Member, input: AddUnlabelledInput): Promise<CopyView | Rejection> {
+    if (typeof input !== "object" || input === null || typeof input.copyId !== "string" || !COPY_ID.test(input.copyId)) return { rejected: "invalid" };
+    const copyId = input.copyId;
+    const collectionId = input.collectionId ?? null;
+    if (collectionId !== null && typeof collectionId !== "string") return { rejected: "invalid" };
+    const read = readBook(input.book);
+    if (read === null) return { rejected: "invalid" };
+    const { isbn } = read;
+
+    // A copy with this id is the answer to a retry if it is the adder's; anyone else's is not a copy id they may use.
+    const sameId = async (): Promise<CopyView | Rejection | null> => {
+      const row = await db.prepare("select owner_id from copies where id = ?").bind(copyId).first<{ owner_id: string | null }>();
+      if (row === null) return null;
+      return row.owner_id === owner.id ? viewCopy(copyId, owner) : { rejected: "invalid" };
+    };
+    // An unlabelled copy of the ISBN the adder already has is the copy they mean, as with a labelled add's bind.
+    const sameIsbn = async (): Promise<CopyView | Rejection | null> => {
+      if (isbn === null) return null;
+      const have = await oldestUnlabelledFor(db, owner.id, isbn);
+      return have === null ? null : viewCopy(have.copyId, owner);
+    };
+    const before = (await sameId()) ?? (await sameIsbn());
+    if (before !== null) return before;
+
+    const facts = await factsFor(read);
+    if (facts === null) return { rejected: "book-not-found" };
+    const { newBook } = facts;
+
+    const at = now();
+    const bookId = crypto.randomUUID();
+    // As in `add`: every write carries its guards inside its own statement. The destination is the persisted default row or
+    // the chosen collection, and the copy id must still be unused.
+    const dest =
+      collectionId === null
+        ? { sql: `exists ${DEFAULT_OF}`, binds: [owner.id], column: DEFAULT_OF }
+        : { sql: "exists (select 1 from collections where id = ? and owner_id = ?)", binds: [collectionId, owner.id], column: "?" };
+    const hasNone =
+      isbn === null
+        ? { sql: "", binds: [] as string[] }
+        : {
+            sql: ` and not exists (select 1 from copies c join books b on b.id = c.book_id
+                     where c.owner_id = ? and not exists (select 1 from labels where copy_id = c.id) and (b.isbn = ? or c.import_isbn = ?))`,
+            binds: [owner.id, isbn, isbn],
+          };
+    const guard = `${ACTIVE} and ${dest.sql} and not exists (select 1 from copies where id = ?)${hasNone.sql}`;
+    const guardBinds = [owner.id, ...dest.binds, copyId, ...hasNone.binds];
+    const statements: D1PreparedStatement[] = [];
+    if (collectionId === null) statements.push(...ensureDefault(db, owner.id, at));
+    if (newBook) {
+      statements.push(
+        db
+          .prepare(
+            `insert into books (id, isbn, title, authors, cover_url, created_at)
+             select ?, ?, ?, ?, ?, ? where ${guard}
+             on conflict(isbn) do nothing`,
+          )
+          .bind(bookId, isbn, newBook.title, JSON.stringify(newBook.authors), newBook.coverUrl, at, ...guardBinds),
+      );
+    }
+    const bookRef = isbn !== null ? "(select id from books where isbn = ?)" : "?";
+    statements.push(
+      db
+        .prepare(
+          `insert into copies (id, book_id, owner_id, holder_member_id, collection_id, created_at)
+           select ?, ${bookRef}, ?, ?, ${dest.column}, ? where ${guard}`,
+        )
+        .bind(copyId, isbn ?? bookId, owner.id, owner.id, ...(collectionId === null ? [owner.id] : [collectionId]), at, ...guardBinds),
+    );
+    const copyIndex = statements.length - 1;
+    // The one added event: only once the copy is there, and only if no call has written it yet.
+    statements.push(
+      db
+        .prepare(
+          `insert into events (copy_id, at, actor_id, type) select ?, ?, ?, 'added'
+           where exists (select 1 from copies where id = ?) and not exists (select 1 from events where copy_id = ? and type = 'added')`,
+        )
+        .bind(copyId, at, owner.id, copyId, copyId),
+    );
+
+    const results = await db.batch(statements);
+    if (results[copyIndex].meta.changes === 0) {
+      // Something changed since the reads: a repeat landed first, an import wrote the ISBN, the adder was removed, or the collection is not theirs.
+      const after = (await sameId()) ?? (await sameIsbn());
+      if (after !== null) return after;
+      const active = await db.prepare("select 1 as active from members where id = ? and removed_at is null").bind(owner.id).first();
+      if (active === null) return { rejected: "not-allowed" };
+      if (collectionId !== null) {
+        const k = await db.prepare("select owner_id from collections where id = ?").bind(collectionId).first<{ owner_id: string }>();
+        if (k === null || k.owner_id !== owner.id) return { rejected: "not-found" };
+      }
+      return { rejected: "not-allowed" };
+    }
+    return viewCopy(copyId, owner);
   }
 
   // Everything a decision was made against, as a where-fragment on `copy` (the copies table's alias): the copy, its whole
@@ -623,5 +733,5 @@ export function createLedger(deps: LedgerDeps): Ledger {
   }
 
   const { importCopies, labelCopy, candidates } = unlabelled;
-  return { mintLabels, add, view, act, viewCopy, moveCopy, importCopies, labelCopy, candidates, ...createShelfReads(db), ...createSheetReads(db, deps.siteUrl), ...createRelabel(db, now, renderWithCode), ...createPeople(db, now), ...createCollectionWrites(db, now), ...createStats(db, now) };
+  return { mintLabels, add, addUnlabelled, view, act, viewCopy, moveCopy, importCopies, labelCopy, candidates, ...createShelfReads(db), ...createSheetReads(db, deps.siteUrl), ...createRelabel(db, now, renderWithCode), ...createPeople(db, now), ...createCollectionWrites(db, now), ...createStats(db, now) };
 }

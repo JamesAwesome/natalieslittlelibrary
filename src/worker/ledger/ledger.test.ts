@@ -114,6 +114,133 @@ test("adding by title and author stores no ISBN and no cover", async () => {
   expect(await count("books")).toBe(2);
 });
 
+const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const ID2 = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
+test("adding without a label makes an unlabelled copy owned and held by the adder", async () => {
+  const { ledger } = make();
+  const copy = ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  expect(copy).toMatchObject({ copyId: ID, code: null, ownerCode: null, book: DUNE, home: true });
+  expect(copy.actions).toContain("label");
+  expect(copy.history.map((h) => h.type)).toEqual(["added"]);
+  expect(await count("labels")).toBe(0);
+});
+
+test("adding without a label by title stores no ISBN and makes no lookup", async () => {
+  const { ledger, lookup } = make();
+  const copy = ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "  Home Made  ", authors: [" A. Writer "] } }));
+  expect(copy.book).toEqual({ isbn: null, title: "Home Made", authors: ["A. Writer"], coverUrl: null });
+  expect(lookup).not.toHaveBeenCalled();
+});
+
+test("adding without a label goes in the picked collection, or the default", async () => {
+  const { ledger } = make();
+  const plain = ok(await ledger.addUnlabelled(natalie, { copyId: ID2, book: { isbn: EMMA.isbn! } }));
+  expect(plain.collection?.name).toBe("Home library");
+  const shed = ok(await ledger.createCollection(natalie, "Shed"));
+  const picked = ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! }, collectionId: shed.id }));
+  expect(picked.collection).toEqual({ id: shed.id, name: "Shed" });
+});
+
+test("adding without a label to someone else's collection is not-found and writes nothing", async () => {
+  const { ledger } = make();
+  const theirs = ok(await ledger.createCollection(sam, "Sam's shelf"));
+  expect(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! }, collectionId: theirs.id })).toEqual({ rejected: "not-found" });
+  expect(await ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "T", authors: [] }, collectionId: "no-such" })).toEqual({ rejected: "not-found" });
+  expect(await count("copies")).toBe(0);
+  expect(await count("events")).toBe(0);
+});
+
+test("a removed member adding without a label is not-allowed", async () => {
+  const { ledger } = make();
+  await env.DB.prepare("update members set removed_at = 5 where id = ?").bind(natalie.id).run();
+  expect(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } })).toEqual({ rejected: "not-allowed" });
+  expect(await count("copies")).toBe(0);
+});
+
+test("an unknown ISBN without a label is book-not-found", async () => {
+  const { ledger } = make({ lookup: vi.fn(async () => null) });
+  expect(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } })).toEqual({ rejected: "book-not-found" });
+  expect(await count("copies")).toBe(0);
+});
+
+test.each(["", "nope", ID.toUpperCase(), 42, undefined])("copy id %s is invalid", async (copyId) => {
+  const { ledger } = make();
+  const input = { copyId, book: { isbn: DUNE.isbn! } } as unknown as Parameters<typeof ledger.addUnlabelled>[1];
+  expect(await ledger.addUnlabelled(natalie, input)).toEqual({ rejected: "invalid" });
+  expect(await count("copies")).toBe(0);
+});
+
+test("the same copy id twice is one copy and one added event", async () => {
+  const { ledger } = make();
+  const one = ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  const two = ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  expect([one.copyId, two.copyId]).toEqual([ID, ID]);
+  expect(await count("copies")).toBe(1);
+  expect(await count("events")).toBe(1);
+});
+
+test("the same copy id twice at once is one copy and one added event", async () => {
+  const { ledger } = make({ db: gated(2) });
+  const [one, two] = await Promise.all([
+    ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "T", authors: [] } }),
+    ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "T", authors: [] } }),
+  ]);
+  expect(ok(one).copyId).toBe(ID);
+  expect(ok(two).copyId).toBe(ID);
+  expect(await count("copies")).toBe(1);
+  expect(await count("events")).toBe(1);
+});
+
+test("a copy id that is someone else's copy is invalid", async () => {
+  const { ledger } = make();
+  ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  expect(await ledger.addUnlabelled(sam, { copyId: ID, book: { isbn: EMMA.isbn! } })).toEqual({ rejected: "invalid" });
+  expect(await count("copies")).toBe(1);
+});
+
+test("an ISBN with an unlabelled copy already answers with that copy", async () => {
+  const { ledger } = make();
+  ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  const again = ok(await ledger.addUnlabelled(natalie, { copyId: ID2, book: { isbn: DUNE.isbn! } }));
+  expect(again.copyId).toBe(ID);
+  expect(await count("copies")).toBe(1);
+});
+
+test("an ISBN whose unlabelled copy lands after the read answers with that copy", async () => {
+  const setup = make().ledger;
+  const db = racing(async () => {
+    ok(await setup.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  });
+  const copy = ok(await make({ db }).ledger.addUnlabelled(natalie, { copyId: ID2, book: { isbn: DUNE.isbn! } }));
+  expect(copy.copyId).toBe(ID);
+  expect(await count("copies")).toBe(1);
+  expect(await count("events")).toBe(1);
+});
+
+test("a member removed after the read is not-allowed and writes nothing", async () => {
+  const db = racing(run("update members set removed_at = 5 where id = ?", natalie.id));
+  expect(await make({ db }).ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "T", authors: [] } })).toEqual({ rejected: "not-allowed" });
+  expect(await count("copies")).toBe(0);
+  expect(await count("books")).toBe(0);
+});
+
+test("a later label scan binds the copy added without a label", async () => {
+  const { ledger } = make();
+  const [code] = await mint(ledger);
+  ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  const copy = ok(await ledger.add(natalie, { code, book: { isbn: DUNE.isbn! } }));
+  expect(copy).toMatchObject({ copyId: ID, ownerCode: code });
+  expect(await count("copies")).toBe(1);
+});
+
+test("labelCopy labels the copy added without a label", async () => {
+  const { ledger } = make();
+  const [code] = await mint(ledger);
+  ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  expect(ok(await ledger.labelCopy(natalie, ID, code))).toMatchObject({ copyId: ID, code });
+});
+
 test("the label can be given as a link in capitals", async () => {
   const { ledger } = make();
   const [code] = await mint(ledger);
