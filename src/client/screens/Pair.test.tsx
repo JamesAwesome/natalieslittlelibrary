@@ -2036,3 +2036,38 @@ test("a copy answered under another id was already on the shelf: its own link, a
   expect(screen.queryByText(/paired this time/)).not.toBeInTheDocument();
   expect(wantOf()).toBe("isbn");
 });
+
+test("a typed title keeps the scanned ISBN even when the field is cleared", async () => {
+  vi.mocked(api.lookupBook).mockResolvedValue({ book: null });
+  echo();
+  show();
+  await click("stub isbn");
+  await click("Type the title");
+  await userEvent.clear(screen.getByLabelText("ISBN (optional)"));
+  await userEvent.type(screen.getByLabelText("Title"), "Home Made");
+  await click("Continue");
+  await addBare();
+  await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: [], isbn: "9780000000002" });
+});
+
+test("a typed title with a typed ISBN-10 sends it in 13-digit form", async () => {
+  echo();
+  show();
+  await click("No barcode? Type it in");
+  await userEvent.type(screen.getByLabelText("Title"), "Home Made");
+  await userEvent.type(screen.getByLabelText("ISBN (optional)"), "0-00-000000-0");
+  await click("Continue");
+  await addBare();
+  await waitFor(() => expect(api.addUnlabelledCopy).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.addUnlabelledCopy).mock.calls[0][0]).toStrictEqual({ copyId: sentIds()[0], title: "Home Made", authors: [], isbn: "9780000000002" });
+});
+
+test("a lost session on Add without a label shows sign-in", async () => {
+  vi.mocked(api.addUnlabelledCopy).mockRejectedValue(refuse(401, "signed-out"));
+  show();
+  await toConfirm();
+  await click("Yes");
+  await addBare();
+  expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeInTheDocument();
+});
