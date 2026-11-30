@@ -902,6 +902,8 @@ test("POST /api/copies without a code adds an unlabelled copy", async () => {
 
 test("POST /api/copies without a code passes an ISBN, a collection and a title's scanned ISBN through", async () => {
   const f = await writeFixture();
+  await env.DB.prepare("insert into books (id, isbn, title, authors, created_at) values ('dune', '9780441172719', 'Dune', '[]', 1)").run();
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
   const byIsbn = await send("POST", "/api/copies", f.cookie, { copyId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", isbn: "9780441172719", collectionId: f.spare });
   expect(byIsbn.status).toBe(200);
   expect(await byIsbn.json()).toMatchObject({ code: null, collection: { id: f.spare }, book: { isbn: "9780441172719" } });
@@ -910,6 +912,7 @@ test("POST /api/copies without a code passes an ISBN, a collection and a title's
   const again = await send("POST", "/api/copies", f.cookie, { copyId: "2b4e28ba-2fa1-41d2-883f-0016d3cca427", isbn: "9780141439587" });
   expect(await again.json()).toMatchObject({ copyId: "1b4e28ba-2fa1-41d2-883f-0016d3cca427" });
   expect((await send("POST", "/api/copies", f.cookie, { copyId: "3b4e28ba-2fa1-41d2-883f-0016d3cca427", title: "T", authors: [], isbn: "nope" })).status).toBe(400);
+  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 test("move puts a copy in another of the owner's collections and answers without a code", async () => {

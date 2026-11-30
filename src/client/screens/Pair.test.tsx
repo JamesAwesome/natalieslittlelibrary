@@ -1164,6 +1164,15 @@ test("with two collections a code in the address still asks which collection", a
   await waitFor(() => expect(api.addCopy).toHaveBeenCalledWith({ code: "t7k2q9xzmb", isbn: "9780000000002", collectionId: "h" }));
 });
 
+test("with a label code held, the label step offers Use this label and not Add without a label", async () => {
+  mineIs(two);
+  show("?label=T7K2Q9XZMB");
+  await toConfirm();
+  await click("Yes");
+  expect(await screen.findByRole("button", { name: "Use this label" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Add without a label" })).not.toBeInTheDocument();
+});
+
 // ---- Task 10 fix round 1 ----
 
 async function toPicker(pickId = "g") {

@@ -779,7 +779,7 @@ export function Pair(props: { member: Member | null; returnTo: string }) {
             </>
           )}
           {/* Not at home: the book goes on the shelf now and is labelled later. Only ever a new copy. */}
-          {pending.stays === null && !unknown(pending) && pick !== "new" && !unsure && (
+          {pending.stays === null && !unknown(pending) && pick !== "new" && !unsure && linked === null && (
             <p><button type="button" className="link" onClick={() => withoutLabel(pending)}>Add without a label</button></p>
           )}
         </>
