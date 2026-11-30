@@ -225,6 +225,69 @@ test("a member removed after the read is not-allowed and writes nothing", async 
   expect(await count("books")).toBe(0);
 });
 
+test("a member removed after the read, with a default collection already, is not-allowed and writes nothing", async () => {
+  const setup = make().ledger;
+  ok(await setup.addUnlabelled(natalie, { copyId: ID2, book: { title: "First", authors: [] } }));
+  const db = racing(run("update members set removed_at = 5 where id = ?", natalie.id));
+  expect(await make({ db }).ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "T", authors: [] } })).toEqual({ rejected: "not-allowed" });
+  expect(await count("copies")).toBe(1);
+  expect(await count("books")).toBe(1);
+  expect(await count("events")).toBe(1);
+});
+
+test("a member removed after the read, with a collection picked, is not-allowed and writes nothing", async () => {
+  const setup = make().ledger;
+  const shed = ok(await setup.createCollection(natalie, "Shed"));
+  const db = racing(run("update members set removed_at = 5 where id = ?", natalie.id));
+  expect(await make({ db }).ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "T", authors: [] }, collectionId: shed.id })).toEqual({ rejected: "not-allowed" });
+  for (const t of ["copies", "books", "events"]) expect(await count(t)).toBe(0);
+});
+
+test("a typed title with its scanned ISBN is found by a later scan of that ISBN", async () => {
+  const { ledger } = make();
+  const [code] = await mint(ledger);
+  const made = ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { title: "Dune", authors: ["Frank Herbert"], isbn: DUNE.isbn! } }));
+  expect(made.book).toEqual({ isbn: null, title: "Dune", authors: ["Frank Herbert"], coverUrl: null });
+  expect(ok(await ledger.candidates(natalie, { isbn: DUNE.isbn! })).sameIsbn?.copyId).toBe(ID);
+  expect(ok(await ledger.add(natalie, { code, book: { isbn: DUNE.isbn! } }))).toMatchObject({ copyId: ID, ownerCode: code });
+  expect(await count("copies")).toBe(1);
+});
+
+test("a typed title with an ISBN the adder already has unlabelled answers with that copy", async () => {
+  const { ledger } = make();
+  ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  const again = ok(await ledger.addUnlabelled(natalie, { copyId: ID2, book: { title: "Dune", authors: [], isbn: DUNE.isbn! } }));
+  expect(again.copyId).toBe(ID);
+  expect(await count("copies")).toBe(1);
+});
+
+test("a typed title whose ISBN has an unlabelled copy landing after the read answers with that copy", async () => {
+  const setup = make().ledger;
+  const db = racing(async () => {
+    ok(await setup.addUnlabelled(natalie, { copyId: ID, book: { isbn: DUNE.isbn! } }));
+  });
+  const copy = ok(await make({ db }).ledger.addUnlabelled(natalie, { copyId: ID2, book: { title: "Dune", authors: [], isbn: DUNE.isbn! } }));
+  expect(copy.copyId).toBe(ID);
+  expect(await count("copies")).toBe(1);
+});
+
+test.each(["nope", "", 42, null])("a typed title with the bad ISBN %s is invalid", async (isbn) => {
+  const { ledger } = make();
+  const input = { copyId: ID, book: { title: "T", authors: [], isbn } } as unknown as Parameters<typeof ledger.addUnlabelled>[1];
+  expect(await ledger.addUnlabelled(natalie, input)).toEqual({ rejected: "invalid" });
+  expect(await count("copies")).toBe(0);
+});
+
+test("an imported copy known only by its import ISBN answers an add without a label, with no lookup", async () => {
+  const { ledger, lookup } = make({ lookup: vi.fn(async () => null) });
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [{ title: "Left Behind", authors: [], isbn: "9780141439587", addedOn: null }] }));
+  const imported = await env.DB.prepare("select id from copies").first<{ id: string }>();
+  const copy = ok(await ledger.addUnlabelled(natalie, { copyId: ID, book: { isbn: "9780141439587" } }));
+  expect(copy.copyId).toBe(imported!.id);
+  expect(lookup).not.toHaveBeenCalled();
+  expect(await count("copies")).toBe(1);
+});
+
 test("a later label scan binds the copy added without a label", async () => {
   const { ledger } = make();
   const [code] = await mint(ledger);

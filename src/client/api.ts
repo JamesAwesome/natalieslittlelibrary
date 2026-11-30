@@ -103,7 +103,7 @@ export const addCopy = (
   call<CopyView>("/api/copies", "POST", input);
 
 export const addUnlabelledCopy = (
-  input: ({ copyId: string; isbn: string } | { copyId: string; title: string; authors: string[] }) & { collectionId?: string },
+  input: ({ copyId: string; isbn: string } | { copyId: string; title: string; authors: string[]; isbn?: string }) & { collectionId?: string },
 ) => call<CopyView>("/api/copies", "POST", input);
 
 export const claim = (code: string) => call<CopyView>(`/api/labels/${encodeURIComponent(code)}/claim`, "POST");

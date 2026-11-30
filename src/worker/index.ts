@@ -180,7 +180,9 @@ app.post("/api/copies", member(async (c, who) => {
   const book = body.isbn !== undefined ? { isbn: body.isbn } : { title: body.title, authors: body.authors };
   // No code means an unlabelled copy, made under the client's own copy id so a retry cannot make two.
   if (body.code === undefined) {
-    return answer(c, await c.var.services.ledger.addUnlabelled(who, { copyId: body.copyId, book, collectionId: body.collectionId } as AddUnlabelledInput));
+    // A typed title keeps the ISBN that was scanned; an ISBN body is the ISBN alone.
+    const unlabelledBook = body.title !== undefined ? { title: body.title, authors: body.authors, isbn: body.isbn } : book;
+    return answer(c, await c.var.services.ledger.addUnlabelled(who, { copyId: body.copyId, book: unlabelledBook, collectionId: body.collectionId } as AddUnlabelledInput));
   }
   return answer(c, await c.var.services.ledger.add(who, { code: body.code, book, collectionId: body.collectionId } as Parameters<Ledger["add"]>[1]));
 }));
