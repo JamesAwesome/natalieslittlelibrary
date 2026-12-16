@@ -28,7 +28,7 @@ async function choose(user: ReturnType<typeof setupUser>, text: BlobPart = FIXTU
   await user.upload(screen.getByLabelText(/StoryGraph export/), new File([text], "export.csv", { type: "text/csv" }));
 }
 const show = () => render(<Import member={me} returnTo="/import" />);
-const ok = (added: number, skipped = 0) => ({ added, skipped, dated: 0 });
+const ok = (added: number, skipped = 0) => ({ added, skipped, dated: 0, filled: 0 });
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -84,7 +84,7 @@ test("rows listed twice in the file are counted apart from books already held", 
 
 test("progress reads Added <a> of <n> while running", async () => {
   collections([home]);
-  let release: (v: { added: number; skipped: number; dated: number }) => void = () => {};
+  let release: (v: { added: number; skipped: number; dated: number; filled: number }) => void = () => {};
   vi.mocked(api.importRows).mockImplementationOnce(() => new Promise((r) => (release = r)));
   vi.mocked(api.importRows).mockResolvedValue(ok(11));
   const user = setupUser();
@@ -215,6 +215,34 @@ test("a file that isn't an export names the missing columns and offers no Import
     "This doesn't look like a StoryGraph export. Missing: Title, Authors, ISBN/UID, Format, Owned?.",
   )).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
+});
+
+test("a file whose ISBNs a spreadsheet app rewrote says so and offers no Import", async () => {
+  collections([home]);
+  const user = setupUser();
+  show();
+  await choose(user, FIXTURE.replace("9780306406157", "9.78031E+12"));
+  expect(await screen.findByText(
+    "A spreadsheet app has changed this file's ISBNs (they read like 9.78E+12), so its books can't be looked up. Export again from StoryGraph and pick the new file without opening it first.",
+  )).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Import" })).not.toBeInTheDocument();
+});
+
+test("books filled in are summed across chunks and said once; an older Worker's answer adds nothing", async () => {
+  collections([home]);
+  vi.mocked(api.importRows).mockResolvedValue({ added: 0, skipped: 20, dated: 0, filled: 7 });
+  const user = setupUser();
+  show();
+  await choose(user, bigExport(25));
+  await user.click(await screen.findByRole("button", { name: "Import" }));
+  expect(await screen.findByText(/Found the ISBN for 14 you already had\./, undefined, { timeout: 5000 })).toBeInTheDocument();
+  cleanup();
+  vi.mocked(api.importRows).mockResolvedValue({ added: 3, skipped: 0, dated: 0 } as never);
+  show();
+  await choose(user, FIXTURE);
+  await user.click(await screen.findByRole("button", { name: "Import" }));
+  await screen.findByText(/^Added 3\./);
+  expect(screen.queryByText(/Found the ISBN/)).not.toBeInTheDocument();
 });
 
 test("a lost session mid-run shows sign-in for /import and no buttons", async () => {
@@ -436,7 +464,7 @@ test("the new collection name field is invalid only while its error shows, and t
 
 test("filled-in dates are summed across chunks and said once; an older Worker's answer adds nothing", async () => {
   collections([home]);
-  vi.mocked(api.importRows).mockResolvedValue({ added: 0, skipped: 20, dated: 120 });
+  vi.mocked(api.importRows).mockResolvedValue({ added: 0, skipped: 20, dated: 120, filled: 0 });
   const user = setupUser();
   show();
   await choose(user, bigExport(25));

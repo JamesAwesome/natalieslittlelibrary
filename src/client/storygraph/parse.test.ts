@@ -6,7 +6,7 @@ import { COLUMNS, parseDateAdded } from "./parse";
 
 function rowsOf(text: string): ImportRow[] {
   const r = parseExport(text);
-  if (!r.ok) throw new Error(`missing ${r.missing.join()}`);
+  if (!r.ok) throw new Error(`refused: ${JSON.stringify(r)}`);
   return r.rows;
 }
 
@@ -103,4 +103,12 @@ test("Date Added is optional and read as YYYY-MM-DD", () => {
   expect(got).toEqual(["2023-04-05", "2023-04-05", "2023-04-05", null, null, null]);
   expect(parseDateAdded("2024/02/29")).toBe("2024-02-29");
   expect(parseDateAdded("2023/02/29")).toBeNull();
+});
+
+test("a file whose ISBNs a spreadsheet app rewrote as 9.78E+12 is refused, counting the books it would have imported", () => {
+  const excel = FIXTURE.replace("9780306406157", "9.78031E+12").replace("9783333333333", "9.78333E+12");
+  // The not-owned row's mangled ISBN is not counted: only books the import would send.
+  expect(parseExport(excel)).toEqual({ ok: false, mangled: 1 });
+  expect(parseExport(FIXTURE.replace("9780306406157", "9.78E+12"))).toEqual({ ok: false, mangled: 1 });
+  expect(parseExport(FIXTURE.replace("9780306406157", "9780306406157E"))).toMatchObject({ ok: true });
 });

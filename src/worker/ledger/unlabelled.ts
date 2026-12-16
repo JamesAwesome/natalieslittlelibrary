@@ -182,6 +182,62 @@ export function createUnlabelled(
           .bind(addedOnToMs(row.addedOn), owner.id, owner.id, owner.id, ...match.binds),
       );
     }
+    // A re-import fills in the importer's own title-only copies: those noted with the row's ISBN, and those with no ISBN
+    // noted whose book has the row's exact title and authors (a file whose ISBNs never arrived leaves these). When the
+    // ISBN's facts are known the copy moves to the ISBN's book, as labelling an imported miss does; when they are not,
+    // the copy is only noted with the ISBN, so labelling or scanning it later fills it. A copy matching two rows takes
+    // the first. These go before the rows' own inserts, which skip these copies either way.
+    const moveAt: number[] = [];
+    const isbnRows = rows.filter((r): r is CleanRow & { isbn: string } => r.isbn !== null);
+    if (isbnRows.length > 0) {
+      const { results: titleOnly } = await db
+        .prepare(
+          `with wanted(i, isbn, title, authors) as (values ${isbnRows.map(() => "(?, ?, ?, ?)").join(", ")})
+           select c.id as copy_id, c.book_id, w.isbn from copies c join books b on b.id = c.book_id
+           join wanted w on (c.import_isbn = w.isbn or (c.import_isbn is null and b.title = w.title and b.authors = w.authors))
+           where c.owner_id = ? and b.isbn is null
+           order by w.i`,
+        )
+        .bind(...isbnRows.flatMap((r, i) => [i, r.isbn, r.title, JSON.stringify(r.authors)]), owner.id)
+        .all<{ copy_id: string; book_id: string; isbn: string }>();
+      const seen = new Set<string>();
+      for (const t of titleOnly) {
+        if (seen.has(t.copy_id)) continue;
+        seen.add(t.copy_id);
+        // The copy as it was read: if it has moved since, every statement here leaves it alone.
+        const still = `id = ? and owner_id = ? and book_id = ? and ${ACTIVE}`;
+        const stillBinds = [t.copy_id, owner.id, t.book_id, owner.id];
+        const facts = have.has(t.isbn) ? null : cleanBookFacts(looked.get(t.isbn));
+        if (!have.has(t.isbn) && !facts) {
+          statements.push(db.prepare(`update copies set import_isbn = ? where ${still} and import_isbn is null`).bind(t.isbn, ...stillBinds));
+          continue;
+        }
+        if (facts) {
+          statements.push(
+            db
+              .prepare(
+                `insert into books (id, isbn, title, authors, cover_url, created_at)
+                 select ?, ?, ?, ?, ?, ? where exists (select 1 from copies where ${still})
+                 on conflict(isbn) do nothing`,
+              )
+              .bind(crypto.randomUUID(), t.isbn, facts.title, JSON.stringify(facts.authors), facts.coverUrl, at, ...stillBinds),
+          );
+        }
+        moveAt.push(statements.length);
+        statements.push(
+          db
+            .prepare(
+              `update copies set book_id = (select id from books where isbn = ?), import_isbn = ?
+               where ${still} and exists (select 1 from books where isbn = ?)`,
+            )
+            .bind(t.isbn, t.isbn, ...stillBinds, t.isbn),
+          db
+            .prepare("delete from books where id = ? and isbn is null and not exists (select 1 from copies where book_id = ?)")
+            .bind(t.book_id, t.book_id),
+        );
+      }
+    }
+
     for (const row of rows) {
       const authorsJson = JSON.stringify(row.authors);
       // Skip a row the importer already has or gave up: by ISBN where the row has one, and by exact title and authors on a
@@ -248,7 +304,8 @@ export function createUnlabelled(
       if (collectionId !== null && !(await collectionIsTheirs(collectionId, owner.id))) return { rejected: "not-found" };
     }
     const dated = fillAt.reduce((n, i) => n + results[i].meta.changes, 0);
-    return { added, skipped: rows.length - added, dated };
+    const filled = moveAt.reduce((n, i) => n + results[i].meta.changes, 0);
+    return { added, skipped: rows.length - added, dated, filled };
   }
 
   // Binds the label to the owner's copy. Both statements carry the whole state the decision was made against: the label

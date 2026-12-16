@@ -12,7 +12,12 @@ export const OWNED_VALUE = "yes";
 
 export type ParseResult =
   | { ok: true; rows: ImportRow[]; skipped: { notOwned: number; notPhysical: number; noTitle: number } }
-  | { ok: false; missing: string[] };
+  | { ok: false; missing: string[] }
+  // ISBNs a spreadsheet app rewrote in scientific notation: their digits are gone, so no book in the file could be found.
+  | { ok: false; mangled: number };
+
+// Excel shows a 13-digit number as 9.78031E+12 and saves the file that way.
+const SCIENTIFIC = /^\d(?:\.\d+)?e\+\d+$/i;
 
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -43,6 +48,7 @@ export function parseExport(text: string): ParseResult {
 
   const rows: ImportRow[] = [];
   const skipped = { notOwned: 0, notPhysical: 0, noTitle: 0 };
+  let mangled = 0;
   for (const rec of records.slice(1)) {
     if (rec.every((c) => c.trim() === "")) continue;
     const cell = (k: keyof typeof COLUMNS) => rec[at[k]] ?? "";
@@ -61,8 +67,10 @@ export function parseExport(text: string): ParseResult {
       continue;
     }
     // Built from four named fields only: nothing else in the record can reach a request.
+    if (SCIENTIFIC.test(cell("isbn").trim())) mangled++;
     const addedOn = addedAt === -1 ? null : parseDateAdded(rec[addedAt] ?? "");
     rows.push({ title: facts.title, authors: facts.authors, isbn: toIsbn13(cell("isbn")), addedOn });
   }
+  if (mangled > 0) return { ok: false, mangled };
   return { ok: true, rows, skipped };
 }
