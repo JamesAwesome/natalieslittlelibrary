@@ -110,5 +110,6 @@ test("a file whose ISBNs a spreadsheet app rewrote as 9.78E+12 is refused, count
   // The not-owned row's mangled ISBN is not counted: only books the import would send.
   expect(parseExport(excel)).toEqual({ ok: false, mangled: 1 });
   expect(parseExport(FIXTURE.replace("9780306406157", "9.78E+12"))).toEqual({ ok: false, mangled: 1 });
+  expect(parseExport(FIXTURE.replace("9780306406157", '"9,78031E+12"'))).toEqual({ ok: false, mangled: 1 });
   expect(parseExport(FIXTURE.replace("9780306406157", "9780306406157E"))).toMatchObject({ ok: true });
 });

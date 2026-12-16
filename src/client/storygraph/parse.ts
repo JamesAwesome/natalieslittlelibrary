@@ -16,8 +16,8 @@ export type ParseResult =
   // ISBNs a spreadsheet app rewrote in scientific notation: their digits are gone, so no book in the file could be found.
   | { ok: false; mangled: number };
 
-// Excel shows a 13-digit number as 9.78031E+12 and saves the file that way.
-const SCIENTIFIC = /^\d(?:\.\d+)?e\+\d+$/i;
+// Excel shows a 13-digit number as 9.78031E+12 (9,78031E+12 where the decimal mark is a comma) and saves the file that way.
+const SCIENTIFIC = /^\d(?:[.,]\d+)?e\+\d+$/i;
 
 const norm = (s: string) => s.trim().toLowerCase();
 

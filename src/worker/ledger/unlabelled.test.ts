@@ -280,10 +280,11 @@ test("a re-import does not ask the lookup about ISBNs the importer already holds
   ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Dune", DUNE.isbn), row("Left", MISSED)] }));
   expect(lookupMany).toHaveBeenCalledTimes(1);
   lookupMany.mockClear();
+  // the held Dune is not asked; Left, still title-only under its import_isbn, is asked again
   expect(ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Dune", DUNE.isbn), row("Left", MISSED)] }))).toEqual({ added: 0, skipped: 2, dated: 0, filled: 0 });
-  expect(lookupMany).not.toHaveBeenCalled();
-  // a new ISBN beside held ones: only the new one is asked (a held-by-import_isbn one included)
-  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Left", MISSED), row("Emma", EMMA.isbn)] }));
+  expect(lookupMany.mock.calls.map((c) => c[0])).toEqual([[MISSED]]);
+  lookupMany.mockClear();
+  ok(await ledger.importCopies(natalie, { collectionId: null, rows: [row("Dune", DUNE.isbn), row("Emma", EMMA.isbn)] }));
   expect(lookupMany.mock.calls.map((c) => c[0])).toEqual([[EMMA.isbn]]);
 });
 
@@ -753,4 +754,29 @@ test("a removed importer's re-import fills nothing", async () => {
   lookupMany.mockImplementation(found(DUNE));
   expect(await importRows(ledger, row("Dune", DUNE.isbn, ["Frank Herbert"]))).toEqual({ rejected: "not-allowed" });
   expect((await copiesOf(natalie.id)).map((c) => [c.isbn, c.import_isbn])).toEqual([[null, null]]);
+  expect(await bookRows()).toEqual([{ isbn: null, title: "Dune" }]); // no ISBN book written for a copy that did not move
+});
+
+test("a noted copy is asked about again by the next re-import, and filled once the lookup finds it", async () => {
+  const { ledger, lookupMany } = make();
+  ok(await importRows(ledger, row("Dune", null, ["Frank Herbert"])));
+  ok(await importRows(ledger, row("Dune", DUNE.isbn, ["Frank Herbert"]))); // a miss: noted with the ISBN only
+  expect((await copiesOf(natalie.id)).map((c) => [c.isbn, c.import_isbn])).toEqual([[null, DUNE.isbn]]);
+  lookupMany.mockClear();
+  lookupMany.mockImplementation(found(DUNE));
+  expect(ok(await importRows(ledger, row("Dune", DUNE.isbn, ["Frank Herbert"])))).toEqual({ added: 0, skipped: 1, dated: 0, filled: 1 });
+  expect(lookupMany.mock.calls.map((c) => c[0])).toEqual([[DUNE.isbn]]);
+  expect((await copiesOf(natalie.id)).map((c) => [c.isbn, c.cover_url])).toEqual([[DUNE.isbn, DUNE.coverUrl]]);
+});
+
+test("a copy matching two rows takes the first row's ISBN, and is counted once", async () => {
+  const { ledger, lookupMany } = make();
+  ok(await importRows(ledger, row("Dune", null, ["Frank Herbert"])));
+  const [{ id }] = await copiesOf(natalie.id);
+  const other: BookInfo = { ...DUNE, isbn: MISSED, title: "Dune (another edition)" };
+  lookupMany.mockImplementation(found(DUNE, other));
+  const r = ok(await importRows(ledger, row("Dune", MISSED, ["Frank Herbert"]), row("Dune", DUNE.isbn, ["Frank Herbert"])));
+  expect(r.filled).toBe(1);
+  // The second edition's row no longer finds a title-only copy, so it adds one of its own.
+  expect((await copiesOf(natalie.id)).find((c) => c.id === id)?.isbn).toBe(MISSED);
 });
