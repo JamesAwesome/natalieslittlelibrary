@@ -11,6 +11,10 @@ export const SHELF_SELECT = `select c.id as copy_id, b.isbn, b.title, b.authors,
     c.owner_id, o.name as owner_name, o.picture_url as owner_picture, o.removed_at as owner_removed_at,
     c.holder_member_id, h.name as holder_name, h.picture_url as holder_picture, h.removed_at as holder_removed_at,
     c.holder_person_id, hp.name as holder_person_name,
+    c.added_at, c.created_at,
+    (select e.at from events e where e.copy_id = c.id
+       and ((e.type in ('given', 'approved') and e.subject_member_id = c.owner_id) or (e.type = 'adopted' and e.actor_id = c.owner_id))
+     order by e.id desc limit 1) as joined_at,
     k.id as collection_id, k.name as collection_name,
     exists (select 1 from labels where copy_id = c.id) as labelled
   from copies c
@@ -62,10 +66,15 @@ export type ShelfRow = {
   collection_id: string | null;
   collection_name: string | null;
   labelled: number;
+  added_at: number | null;
+  created_at: number;
+  joined_at: number | null;
 } & HolderColumns;
 
-// The one serializer for shelves, holding and candidates. There is no code to leak: the row has none.
-export function shelfItem(r: ShelfRow): ShelfItem {
+// The one serializer for shelves, holding and candidates. There is no code to leak: the row has none. Only the viewer's
+// own copies carry a date, by the Me tab's rule: when they became the owner (given, approved or adopted), else the Date
+// Added, else when the copy was paired. A copy that changed hands must not show the previous owner's date.
+export function shelfItem(r: ShelfRow, viewerId: string | null = null): ShelfItem {
   const book: BookInfo = { isbn: r.isbn, title: r.title, authors: JSON.parse(r.authors) as string[], coverUrl: r.cover_url };
   const collection: CollectionRef | null = r.collection_id !== null && r.collection_name !== null ? { id: r.collection_id, name: r.collection_name } : null;
   return {
@@ -76,6 +85,7 @@ export function shelfItem(r: ShelfRow): ShelfItem {
     holder: holderOf(r),
     home: r.owner_id !== null && r.owner_id === r.holder_member_id,
     collection,
+    addedAt: viewerId !== null && r.owner_id === viewerId ? (r.joined_at ?? r.added_at ?? r.created_at) : null,
   };
 }
 
@@ -120,7 +130,7 @@ export function createShelfReads(db: D1Database) {
   }
 
   // The collection, its owner and its copies in one batch, so the shelf agrees with itself; its counts come from its items.
-  async function shelf(collectionId: string): Promise<Shelf | Rejection> {
+  async function shelf(collectionId: string, viewerId: string | null): Promise<Shelf | Rejection> {
     if (typeof collectionId !== "string") return { rejected: "not-found" };
     const [k, items] = await db.batch([
       db
@@ -133,7 +143,7 @@ export function createShelfReads(db: D1Database) {
     ]);
     const row = k.results[0] as { id: string; name: string; is_default: number; owner_id: string; owner_name: string; owner_picture: string | null; owner_removed_at: number | null } | undefined;
     if (!row) return { rejected: "not-found" };
-    const list = (items.results as ShelfRow[]).map(shelfItem).sort(byTitle);
+    const list = (items.results as ShelfRow[]).map((r) => shelfItem(r, viewerId)).sort(byTitle);
     return {
       collection: { id: row.id, name: row.name, isDefault: row.is_default === 1, count: list.length, unlabelled: list.filter((i) => !i.labelled).length },
       owner: personOf(row.owner_id, row.owner_name, row.owner_picture, row.owner_removed_at),
@@ -147,7 +157,7 @@ export function createShelfReads(db: D1Database) {
       .prepare(`${SHELF_SELECT} where ${HOLDING}`)
       .bind(member.id, member.id)
       .all<ShelfRow>();
-    return results.map(shelfItem).sort(byTitle);
+    return results.map((r) => shelfItem(r)).sort(byTitle);
   }
 
   return { collectionsOf, shelf, holding };

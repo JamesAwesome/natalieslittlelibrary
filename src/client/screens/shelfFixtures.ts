@@ -8,7 +8,7 @@ export function item(over: Partial<ShelfItem> & { copyId: string }): ShelfItem {
   return {
     book: { isbn: null, title: `Book ${over.copyId}`, authors: ["An Author"], coverUrl: null },
     labelled: true, owner: natalie, holder: { kind: "member", person: natalie }, home: true,
-    collection: { id: "k1", name: "Home library" }, ...over,
+    collection: { id: "k1", name: "Home library" }, addedAt: null, ...over,
   };
 }
 export const summary = (over: Partial<CollectionSummary> & { id: string; name: string }): CollectionSummary => ({

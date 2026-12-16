@@ -999,6 +999,20 @@ test("an id that fails the shape check is a JSON 404 before the ledger, even whe
   await env.DB.prepare("delete from collections where id = 'legacy_id'").run();
 });
 
+test("GET /api/collections/:id dates only the viewer's own copies", async () => {
+  const nat = await signInAs(env.DB, natalie);
+  const s = await signInAs(env.DB, sam);
+  const k = (await (await send("POST", "/api/collections", nat.cookie, { name: "Beach house" })).json()) as { id: string };
+  await env.DB.batch([
+    env.DB.prepare("insert into books (id, isbn, title, authors, cover_url, created_at) values ('b1', null, 'Sand', '[]', null, 0)"),
+    env.DB.prepare("insert into copies (id, book_id, owner_id, holder_member_id, created_at, collection_id, added_at) values ('c1', 'b1', ?, ?, 5, ?, 7)")
+      .bind(nat.member.id, nat.member.id, k.id),
+  ]);
+  const read = async (cookie: string) => ((await (await get(`/api/collections/${k.id}`, cookie)).json()) as { items: { addedAt: number | null }[] }).items;
+  expect((await read(nat.cookie)).map((i) => i.addedAt)).toEqual([7]);
+  expect((await read(s.cookie)).map((i) => i.addedAt)).toEqual([null]);
+});
+
 test("a removed member's collections and shelves are 404 to others, as /api/members hides them", async () => {
   const nat = await signInAs(env.DB, natalie);
   const s = await signInAs(env.DB, sam);

@@ -47,7 +47,7 @@ const mineIs = (collections: CollectionSummary[]) =>
 const item = (copyId: string, title: string, collection = "Imported"): ShelfItem => ({
   copyId, book: { isbn: null, title, authors: ["A. Writer"], coverUrl: null }, labelled: false,
   owner: { id: "1", name: "Natalie", pictureUrl: null }, holder: { kind: "member", person: { id: "1", name: "Natalie", pictureUrl: null } },
-  home: true, collection: { id: "i", name: collection },
+  home: true, collection: { id: "i", name: collection }, addedAt: null,
 });
 
 beforeEach(() => {

@@ -45,7 +45,7 @@ test("the now counts match the screens they open", async () => {
 
   const mine = await ledger.stats(natalie);
   const { collections } = ok(await ledger.collectionsOf(natalie.id));
-  const items = (await Promise.all(collections.map(async (k) => ok(await ledger.shelf(k.id)).items))).flat();
+  const items = (await Promise.all(collections.map(async (k) => ok(await ledger.shelf(k.id, null)).items))).flat();
   expect(mine.owned).toBe(3);
   expect(mine.outNow).toBe(2);
   expect(mine.outNow).toBe(items.filter((i) => !i.home).length);

@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import type { CollectionRef, ShelfItem } from "../../shared/types";
 import { Cover, holderLabel, Name, personLabel } from "../screens/BookCard";
 import { AlphaRail } from "./AlphaRail";
+import { ChipMenu, MenuRadio } from "./ChipMenu";
 import { useKeepInView } from "./keepInView";
 import { anchorTop, WALL_ANCHOR } from "./memory";
-import { ALL, applyFilter, countLine, groupByLetter, showRail, type Status, type WallFilter } from "./model";
+import { ALL, applyFilter, countLine, groupWall, letterId, railLetters, showRail, type Status, type WallFilter, type WallSort } from "./model";
 
 export type WallKind = "mine" | "friend" | "holding" | "loaned" | "my-collection" | "friend-collection";
 
@@ -36,7 +37,25 @@ const STATUS: Record<"mine" | "friend", [Status, string][]> = {
   friend: [["all", "All"], ["home", "At home"]],
 };
 
-const letterId = (l: string) => `letter-${l === "#" ? "hash" : l}`;
+// Only the walls with chips sort; the rest keep title order. A friend's wall has no Recently added: dates are only
+// ever sent for your own copies.
+const SORTS: Record<"mine" | "friend", [WallSort, string][]> = {
+  mine: [["title", "Title"], ["author", "Author"], ["added", "Recently added"]],
+  friend: [["title", "Title"], ["author", "Author"]],
+};
+
+/** The order a wall is drawn in: the filter's, when this kind of wall offers it, else title. */
+function sortOf(kind: WallKind, filter: WallFilter): WallSort {
+  const offered = kind === "mine" || kind === "friend" ? SORTS[kind] : [];
+  return offered.some(([s]) => s === filter.sort) ? filter.sort! : "title";
+}
+
+// Picking deep in the wall would leave you looking at the gap where covers were: bring the row's top back to where
+// the covers start. Only from a handler, so it never fights the place a wall restores to on arrival.
+function backToCovers() {
+  const top = anchorTop();
+  if (top !== null && window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
+}
 
 // The one short line under a cover, when it applies. Names go through personLabel and holderLabel.
 function note(kind: WallKind, it: ShelfItem): ReactNode {
@@ -51,12 +70,18 @@ export function CoverWall(props: Props) {
   const owner = kind === "mine" || kind === "my-collection";
   const chips = kind === "mine" || kind === "friend";
   const shown = applyFilter(items, filter);
-  const groups = groupByLetter(shown);
-  const rail = !loading && items.length > 0 && showRail(shown.length, groups.length);
-  // The rail's room on the right follows the whole wall, not the filter, so a filter tap that hides or shows the
-  // rail never slides the chips row and the grid sideways.
+  const sort = sortOf(kind, filter);
+  const groups = groupWall(shown, sort);
+  // Year headings have no letters to jump to.
+  const rail = !loading && items.length > 0 && sort !== "added" && showRail(shown.length, groups.length);
+  // The rail's room on the right follows the whole wall, not the filter or the sort, so a tap that hides or shows the
+  // rail never slides the chips row and the grid sideways: there is room whenever either letter order would draw it.
   // (What the filter shows is a subset of the wall, so the rail never shows without its room.)
-  const railRoom = !loading && showRail(items.length, groupByLetter(items).length);
+  const letterGroups = useMemo(
+    () => (chips ? (["title", "author"] as WallSort[]) : (["title"] as WallSort[])).map((s) => groupWall(items, s).length),
+    [items, chips],
+  );
+  const railRoom = !loading && letterGroups.some((n) => showRail(items.length, n));
   // Your own wall always has its chips, so Collection ▾ (New collection…, Manage) is there even with no books.
   const chipsShown = chips && !loading && (items.length > 0 || kind === "mine");
   // The find box rides in the chips row, under the chips on a phone; with no books there is nothing to find.
@@ -69,7 +94,7 @@ export function CoverWall(props: Props) {
   const pick = (letter: string) => document.getElementById(letterId(letter))?.scrollIntoView({ block: "start", behavior: "instant" });
 
   return (
-    <div className="wall" data-chips={chipsShown || (reserve && chips) ? "" : undefined} data-find={find || (reserve && chips) ? "" : undefined}
+    <div className="wall" data-kind={kind} data-chips={chipsShown || (reserve && chips) ? "" : undefined} data-find={find || (reserve && chips) ? "" : undefined}
       data-rail={railRoom || (reserve && kind === "mine") ? "" : undefined}>
       <h1 ref={props.headingRef} tabIndex={props.headingRef ? -1 : undefined}><Name>{title}</Name></h1>
       {/* While loading: the real boxes, empty, so the first cover lands where it will stay. */}
@@ -95,23 +120,30 @@ export function CoverWall(props: Props) {
             <div className="wall-chips">
               <StatusChips kind={kind as "mine" | "friend"} filter={filter} onFilter={onFilter} />
               <CollectionMenu {...props} />
-              {find && <FindBox filter={filter} onFilter={onFilter} found={shown.length} />}
+              {/* Sort and the find box share the second line on an upright phone; wider, they end the chips' line. */}
+              {find && (
+                <div className="wall-tools">
+                  <SortMenu kind={kind as "mine" | "friend"} sort={sort} filter={filter} onFilter={onFilter} />
+                  <FindBox filter={filter} onFilter={onFilter} found={shown.length} />
+                </div>
+              )}
             </div>
           )}
           {items.length === 0 ? <div className="wall-empty">{props.empty}</div> : groups.length === 0 ? (
             <div className="wall-none">
               <p>No books match.</p>
-              <button type="button" onClick={() => onFilter(ALL)}>Show all</button>
+              {/* Clears what narrows the wall, not the order it is in. */}
+              <button type="button" onClick={() => onFilter({ ...ALL, sort: filter.sort })}>Show all</button>
             </div>
           ) : groups.map((g) => (
-            <section key={g.letter} className="wall-group">
-              <h2 id={letterId(g.letter)} className="wall-letter">{g.letter}</h2>
+            <section key={g.id} className="wall-group">
+              <h2 id={g.id} className="wall-letter">{g.heading}</h2>
               <ul className="wall-grid">
                 {g.items.map((it) => <Tile key={it.copyId} kind={kind} item={it} />)}
               </ul>
             </section>
           ))}
-          {rail && <AlphaRail present={groups.map((g) => g.letter)} onPick={pick} onTop={() => window.scrollTo({ top: 0, behavior: "instant" })} />}
+          {rail && <AlphaRail present={railLetters(groups)} onPick={pick} onTop={() => window.scrollTo({ top: 0, behavior: "instant" })} />}
         </>
       )}
     </div>
@@ -166,10 +198,7 @@ function FindBox({ filter, onFilter, found }: { filter: WallFilter; onFilter(f: 
   const q = filter.q ?? "";
   const set = (next: string) => {
     onFilter({ ...filter, q: next });
-    // Typing deep in the wall would leave you looking at the gap where covers were: bring the row's top back to
-    // where the covers start. Only from the handler, so it never fights the place a wall restores to on arrival.
-    const top = anchorTop();
-    if (top !== null && window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
+    backToCovers();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape" && q !== "") { e.preventDefault(); set(""); }
@@ -209,136 +238,71 @@ function Tile({ kind, item }: { kind: WallKind; item: ShelfItem }) {
   );
 }
 
-// Eats the next click anywhere, once, and returns a function that disarms it. A gesture that ends with no click (a
-// scroll's pointercancel) disarms it, as does the next pointerdown or key, so it never eats a later tap or Enter.
-// Added during the pointerdown's own dispatch, its pointerdown listener does not hear that same event.
-// Focus for things in the pinned row, or the menu hanging from it. They are always on screen, but sit inside the
-// page's scroll-padding-top (which clears the row), so a plain focus() would scroll the page to "reveal" them.
-// Only the menu's own scroll moves, to keep a focused item inside it.
-function focusInRow(el: HTMLElement | null | undefined) {
-  if (!el) return;
-  el.focus({ preventScroll: true });
-  const box = el.closest<HTMLElement>(".wall-menu");
-  if (!box) return;
-  if (el.offsetTop < box.scrollTop) box.scrollTop = el.offsetTop;
-  else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight;
-}
-
-function swallowNextClick(): () => void {
-  const click = (e: Event) => {
-    e.preventDefault();
-    e.stopPropagation();
-    disarm();
-  };
-  const disarm = () => {
-    document.removeEventListener("click", click, true);
-    for (const type of ["pointercancel", "pointerdown", "keydown"]) document.removeEventListener(type, disarm, true);
-  };
-  document.addEventListener("click", click, true);
-  for (const type of ["pointercancel", "pointerdown", "keydown"]) document.addEventListener(type, disarm, true);
-  return disarm;
-}
-
 function CollectionMenu({ kind, collections = [], filter, onFilter, onNewCollection, menuButtonRef }: Props) {
-  const [open, setOpen] = useState(false);
-  const ownButton = useRef<HTMLButtonElement>(null);
-  const button = menuButtonRef ?? ownButton;
-  const root = useRef<HTMLDivElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const menuId = useId();
   const picked = collections.find((c) => c.id === filter.collectionId) ?? null;
-  // Disarms a click swallow still waiting when the wall goes away.
-  const swallow = useRef<(() => void) | null>(null);
-  useEffect(() => () => swallow.current?.(), []);
-
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) focusInRow(button.current);
-  };
-  const entries = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
-
-  useEffect(() => {
-    if (!open) return;
-    // The menu stops above the tab bar (or the screen's bottom) and scrolls inside itself.
-    const m = menu.current;
-    if (m) {
-      const floor = document.querySelector(".tab-bar")?.getBoundingClientRect().top ?? innerHeight;
-      m.style.maxHeight = `${Math.max(88, floor - m.getBoundingClientRect().top - 8)}px`;
-    }
-    focusInRow(entries()[0]);
-    // A tap outside only closes the menu: the click it goes on to make (on a cover, a tab) is swallowed, once.
-    const outside = (e: Event) => {
-      if (root.current?.contains(e.target as Node)) return;
-      setOpen(false);
-      swallow.current?.();
-      swallow.current = swallowNextClick();
-    };
-    document.addEventListener("pointerdown", outside, true);
-    return () => document.removeEventListener("pointerdown", outside, true);
-  }, [open]);
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const all = entries();
-    const at = all.indexOf(document.activeElement as HTMLElement);
-    const move = (i: number) => { e.preventDefault(); focusInRow(all[(i + all.length) % all.length]); };
-    if (e.key === "Escape") { e.preventDefault(); close(true); }
-    // Back to the button first, so the browser's own Tab moves on from there rather than from a removed item.
-    else if (e.key === "Tab") close(true);
-    else if (e.key === "ArrowDown") move(at + 1);
-    else if (e.key === "ArrowUp") move(at - 1);
-    else if (e.key === "Home") move(0);
-    else if (e.key === "End") move(-1);
-  };
-  // Focus moving elsewhere (a screen reader, a script) closes it. A null target is a tap, which the pointerdown
-  // listener above handles; closing on it would unmount an item before Safari, which doesn't focus buttons, clicks it.
-  const onBlur = (e: FocusEvent) => {
-    if (e.relatedTarget instanceof Node && !root.current?.contains(e.relatedTarget)) setOpen(false);
-  };
-  const choose = (collectionId: string | null) => {
-    onFilter({ ...filter, collectionId });
-    close(true);
-  };
-  const radio = (id: string | null, label: ReactNode) => (
-    <button key={id ?? ""} type="button" role="menuitemradio" aria-checked={filter.collectionId === id} tabIndex={-1}
-      className="wall-menu-item" onClick={() => choose(id)}>
-      <span className="wall-menu-label">{label}</span>
-    </button>
+  const chip = picked ? (
+    <span className="chip-label"><span className="visually-hidden">Collection:</span> <Name>{picked.name}</Name></span>
+  ) : (
+    <>
+      {/* A stack of layers; wall.css shows it in place of the word on a narrow phone. */}
+      <svg className="chip-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6l6-3 6 3-6 3zM2 10l6 3 6-3" /></svg>
+      <span className="chip-label chip-word">Collection</span>
+    </>
   );
-
   return (
-    <div className="wall-collection" ref={root} onBlur={onBlur}>
-      <button ref={button} type="button" className="chip" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined}
-        data-active={picked ? "" : undefined} onClick={() => setOpen((o) => !o)}>
-        <span className="chip-pill">
-          {picked ? (
-            <span className="chip-label"><span className="visually-hidden">Collection:</span> <Name>{picked.name}</Name></span>
-          ) : (
-            <>
-              {/* A stack of layers; wall.css shows it in place of the word on a narrow phone. */}
-              <svg className="chip-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6l6-3 6 3-6 3zM2 10l6 3 6-3" /></svg>
-              <span className="chip-label chip-word">Collection</span>
-            </>
-          )}
-          <svg className="chip-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" /></svg>
-        </span>
-      </button>
-      {open && (
-        <div ref={menu} id={menuId} role="menu" aria-label="Collection" className="wall-menu" onKeyDown={onKeyDown}>
-          {radio(null, "All collections")}
-          {collections.map((c) => radio(c.id, <Name>{c.name}</Name>))}
-          {kind === "mine" && picked && (
-            <a role="menuitem" tabIndex={-1} className="wall-menu-item" href={`/collections/${encodeURIComponent(picked.id)}`}>
-              <span className="wall-menu-label">Manage <Name>{picked.name}</Name></span>
-            </a>
-          )}
-          {kind === "mine" && (
-            <button type="button" role="menuitem" tabIndex={-1} className="wall-menu-item"
-              onClick={() => { close(true); onNewCollection?.(); }}>
-              <span className="wall-menu-label">New collection…</span>
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <ChipMenu className="wall-collection" label="Collection" active={picked !== null} chip={chip} buttonRef={menuButtonRef}>
+      {(close) => {
+        const radio = (id: string | null, label: ReactNode) => (
+          <MenuRadio key={id ?? ""} checked={filter.collectionId === id} onPick={() => { onFilter({ ...filter, collectionId: id }); close(true); }}>
+            {label}
+          </MenuRadio>
+        );
+        return (
+          <>
+            {radio(null, "All collections")}
+            {collections.map((c) => radio(c.id, <Name>{c.name}</Name>))}
+            {kind === "mine" && picked && (
+              <a role="menuitem" tabIndex={-1} className="wall-menu-item" href={`/collections/${encodeURIComponent(picked.id)}`}>
+                <span className="wall-menu-label">Manage <Name>{picked.name}</Name></span>
+              </a>
+            )}
+            {kind === "mine" && (
+              <button type="button" role="menuitem" tabIndex={-1} className="wall-menu-item"
+                onClick={() => { close(true); onNewCollection?.(); }}>
+                <span className="wall-menu-label">New collection…</span>
+              </button>
+            )}
+          </>
+        );
+      }}
+    </ChipMenu>
+  );
+}
+
+// The button reads "Sort" for the title order and names any other ("Sort: Author"). Where the row is tight (wall.css)
+// only the order's name shows, or the icon; the words stay as the button's name.
+function SortMenu({ kind, sort, filter, onFilter }: { kind: "mine" | "friend"; sort: WallSort; filter: WallFilter; onFilter(f: WallFilter): void }) {
+  const name = SORTS[kind].find(([s]) => s === sort)?.[1];
+  const chip = (
+    <>
+      {/* Arrows up and down; wall.css shows it in place of the words where your wall's row is tightest. */}
+      <svg className="chip-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13V3M2.5 5.5L5 3l2.5 2.5M11 3v10M8.5 10.5L11 13l2.5-2.5" /></svg>
+      <span className="chip-label">{sort === "title" ? "Sort" : <><span className="chip-prefix">Sort:</span> {name}</>}</span>
+    </>
+  );
+  return (
+    <ChipMenu className="wall-sort" label="Sort" active={sort !== "title"} chip={chip}>
+      {(close) => SORTS[kind].map(([s, label]) => (
+        <MenuRadio key={s} checked={sort === s} onPick={() => {
+          // The order already in force: nothing to redraw, so nothing to scroll back to.
+          if (s === sort) { close(true); return; }
+          onFilter({ ...filter, sort: s });
+          backToCovers();
+          close(true);
+        }}>
+          {label}
+        </MenuRadio>
+      ))}
+    </ChipMenu>
   );
 }

@@ -59,7 +59,7 @@ export interface Ledger {
   act(viewer: Member, action: ActInput): Promise<CopyView | Rejection>;
   viewCopy(copyId: string, viewer: Member): Promise<CopyView | Rejection>; // code null, no claim
   collectionsOf(ownerId: string): Promise<{ owner: Person; collections: CollectionSummary[] } | Rejection>;
-  shelf(collectionId: string): Promise<Shelf | Rejection>;
+  shelf(collectionId: string, viewerId: string | null): Promise<Shelf | Rejection>;
   holding(member: Member): Promise<ShelfItem[]>;
   moveCopy(member: Member, copyId: string, collectionId: string): Promise<CopyView | Rejection>; // answers with code null
   createCollection(member: Member, name: string): Promise<CollectionSummary | Rejection>;
