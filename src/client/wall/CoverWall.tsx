@@ -91,7 +91,7 @@ export function CoverWall(props: Props) {
   const pick = (letter: string) => document.getElementById(letterId(letter))?.scrollIntoView({ block: "start", behavior: "instant" });
 
   return (
-    <div className="wall" data-chips={chipsShown || (reserve && chips) ? "" : undefined} data-find={find || (reserve && chips) ? "" : undefined}
+    <div className="wall" data-kind={kind} data-chips={chipsShown || (reserve && chips) ? "" : undefined} data-find={find || (reserve && chips) ? "" : undefined}
       data-rail={railRoom || (reserve && kind === "mine") ? "" : undefined}>
       <h1 ref={props.headingRef} tabIndex={props.headingRef ? -1 : undefined}><Name>{title}</Name></h1>
       {/* While loading: the real boxes, empty, so the first cover lands where it will stay. */}
@@ -276,15 +276,27 @@ function CollectionMenu({ kind, collections = [], filter, onFilter, onNewCollect
   );
 }
 
-// The button reads "Sort" for the title order and names any other ("Sort: Author"); under 360px (wall.css) only the
-// order's name shows, with "Sort:" kept as the start of the button's name.
+// The button reads "Sort" for the title order and names any other ("Sort: Author"). Where the row is tight (wall.css)
+// only the order's name shows, or the icon; the words stay as the button's name.
 function SortMenu({ kind, sort, filter, onFilter }: { kind: "mine" | "friend"; sort: WallSort; filter: WallFilter; onFilter(f: WallFilter): void }) {
   const name = SORTS[kind].find(([s]) => s === sort)?.[1];
-  const chip = <span className="chip-label">{sort === "title" ? "Sort" : <><span className="chip-prefix">Sort:</span> {name}</>}</span>;
+  const chip = (
+    <>
+      {/* Arrows up and down; wall.css shows it in place of the words where your wall's row is tightest. */}
+      <svg className="chip-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13V3M2.5 5.5L5 3l2.5 2.5M11 3v10M8.5 10.5L11 13l2.5-2.5" /></svg>
+      <span className="chip-label">{sort === "title" ? "Sort" : <><span className="chip-prefix">Sort:</span> {name}</>}</span>
+    </>
+  );
   return (
     <ChipMenu className="wall-sort" label="Sort" active={sort !== "title"} chip={chip}>
       {(close) => SORTS[kind].map(([s, label]) => (
-        <MenuRadio key={s} checked={sort === s} onPick={() => { onFilter({ ...filter, sort: s }); backToCovers(); close(true); }}>
+        <MenuRadio key={s} checked={sort === s} onPick={() => {
+          // The order already in force: nothing to redraw, so nothing to scroll back to.
+          if (s === sort) { close(true); return; }
+          onFilter({ ...filter, sort: s });
+          backToCovers();
+          close(true);
+        }}>
           {label}
         </MenuRadio>
       ))}

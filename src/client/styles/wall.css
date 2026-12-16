@@ -6,12 +6,11 @@
   --wall-chips-full: calc(44px + 2 * var(--space-2));
 }
 
-/* Narrower than 45rem (every phone held upright, and the small ones on their side) Sort and the find box take a
-   second line under the chips, so the row grows: two 44px lines, the wrap's gap and 6px above and below. Everything
-   that clears the row (the rail, scroll-padding-top) reads this one value. From 45rem (720px) they sit in the line
-   beside the chips: measured, it is the narrowest that holds your wall's four toggles, Collection, "Sort: Recently
-   added" and a 9rem box beside the rail without cutting a word. Under it, Collection gave way first. */
-@media (width < 45rem) {
+/* Narrower than 35.5rem (every phone held upright) Sort and the find box take a second line under the chips, so the
+   row grows: two 44px lines, the wrap's gap and 6px above and below. Everything that clears the row (the rail,
+   scroll-padding-top) reads this one value. From 35.5rem (568px, the smallest phone on its side) they sit in the line
+   beside the chips, so a landscape rail keeps its height. */
+@media (width < 35.5rem) {
   html:has(.wall[data-find]) {
     --wall-chips-full: calc(2 * 44px + var(--space-1) + var(--space-3));
   }
@@ -153,7 +152,7 @@ html:has(.wall[data-chips]) {
 }
 
 /* Sort and the find box. On an upright phone they wrap onto a line of their own under the chips, Sort first and the
-   box taking the rest; from 45rem the wrapper steps aside and both end the chips' line. */
+   box taking the rest; from 35.5rem the wrapper steps aside and both end the chips' line. */
 .wall-tools {
   display: flex;
   flex: 1 0 100%;
@@ -182,6 +181,11 @@ html:has(.wall[data-chips]) {
   max-width: none;
 }
 
+/* Sort's icon shows only where your wall's row is at its tightest (below), not wherever Collection's does. */
+.wall-sort .chip-icon {
+  display: none;
+}
+
 .wall[data-find] .wall-sort .wall-menu {
   top: calc(100% + var(--space-2));
   right: auto;
@@ -189,7 +193,7 @@ html:has(.wall[data-chips]) {
   max-width: 20rem;
 }
 
-@media (width < 45rem) {
+@media (width < 35.5rem) {
   .wall[data-find] .wall-chips {
     flex-wrap: wrap;
     align-content: center;
@@ -207,13 +211,13 @@ html:has(.wall[data-chips]) {
   }
 }
 
-@media (width >= 45rem) {
+@media (width >= 35.5rem) {
   .wall-tools {
     display: contents;
   }
 
   /* The box now ends the line, so the menu hangs from Collection itself, not from the row's right edge. 20rem
-     keeps its left edge on screen at 45rem, where Collection's right edge sits furthest left. */
+     keeps its left edge on screen at 35.5rem, where Collection's right edge sits furthest left. */
   .wall[data-find] .wall-collection {
     position: relative;
   }
@@ -382,6 +386,43 @@ html:has(.wall[data-chips]) {
   }
 
   .chip-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Your wall on a phone on its side (35.5rem to 45rem): four toggles, Collection, Sort and the find box share one line
+   beside the rail, so Collection takes its icon and Sort shows only the order's name. Under 40rem even "Recently
+   added" doesn't fit (measured: it needs 630px), so Sort takes its icon too. The words stay as the buttons' names.
+   A friend's wall, with two toggles, fits with every word. */
+@media (35.5rem <= width < 45rem) {
+  .wall[data-kind="mine"] .wall-collection .chip-icon {
+    display: block;
+  }
+
+  .wall[data-kind="mine"] .chip-word,
+  .wall[data-kind="mine"] .chip-prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (35.5rem <= width < 40rem) {
+  .wall[data-kind="mine"] .wall-sort .chip-icon {
+    display: block;
+  }
+
+  .wall[data-kind="mine"] .wall-sort .chip-label {
     position: absolute;
     width: 1px;
     height: 1px;

@@ -777,6 +777,28 @@ describe("the sort menu", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  test("picking the sort already in force only closes the menu: no new filter, no scroll", () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    rects({ "[data-wall-anchor]": { top: -900 } });
+    vi.stubGlobal("scrollY", 1200);
+    const { props } = wall({ items: books, filter: { ...ALL, sort: "author" } });
+    fireEvent.click(sortButton());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Author" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(sortButton()).toHaveFocus();
+    expect(props.onFilter).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  // wall.css swaps words for icons where your wall's row is tight; the words stay as the buttons' names.
+  test("the wall carries its kind, and Sort a hidden icon beside its words", () => {
+    const { container } = wall({ items: books, filter: { ...ALL, sort: "added" } });
+    expect(container.querySelector(".wall")).toHaveAttribute("data-kind", "mine");
+    expect(sortButton().querySelector(".chip-icon")).toHaveAttribute("aria-hidden", "true");
+    expect(sortButton()).toHaveAccessibleName("Sort: Recently added");
+  });
+
   test("the sort menu moves with arrows, closes on Escape back to its button", () => {
     wall({ items: books });
     const button = sortButton();
