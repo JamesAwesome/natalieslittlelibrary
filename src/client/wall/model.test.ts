@@ -77,7 +77,7 @@ describe("groupWall by author", () => {
     expect(g[2].items.map((i) => i.copyId)).toEqual(["5"]);
   });
   test("two authors sharing a surname order by given name", () => {
-    const g = groupWall([by("1", "Villette", ["Emily Brontë"]), by("2", "Jane Eyre", ["Charlotte Brontë"]), by("3", "Agnes Grey", ["Anne Brontë"])], "author");
+    const g = groupWall([by("1", "Alpha", ["Emily Brontë"]), by("2", "Middle", ["Charlotte Brontë"]), by("3", "Zed", ["Anne Brontë"])], "author");
     expect(g[0].items.map((i) => i.copyId)).toEqual(["3", "2", "1"]);
   });
   test("a book is filed under its first author", () => {
@@ -115,8 +115,18 @@ describe("groupWall by added", () => {
     expect(g[0].items.map((i) => i.copyId)).toEqual(["e", "b", "c"]);
   });
   test("years are UTC, so a New Year's boundary does not depend on the time zone", () => {
-    const g = groupWall([by("a", "A", [], Date.UTC(2025, 11, 31, 23, 30)), by("b", "B", [], Date.UTC(2026, 0, 1, 0, 30))], "added");
-    expect(g.map((x) => x.id)).toEqual(["year-2026", "year-2025"]);
+    const before = process.env.TZ;
+    try {
+      // In Auckland the first is already 2026 locally; in New York the second is still 2025.
+      for (const tz of ["Pacific/Auckland", "America/New_York"]) {
+        process.env.TZ = tz;
+        const g = groupWall([by("a", "A", [], Date.UTC(2025, 11, 31, 23, 30)), by("b", "B", [], Date.UTC(2026, 0, 1, 0, 30))], "added");
+        expect(g.map((x) => x.id)).toEqual(["year-2026", "year-2025"]);
+      }
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
   });
   test("railLetters is empty for year groups", () => {
     expect(railLetters(groupWall([by("a", "A", [], at(2026))], "added"))).toEqual([]);
