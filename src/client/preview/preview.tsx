@@ -13,7 +13,7 @@ import { TabBar } from "../TabBar";
 import "../styles/index.css";
 import { CoverWall, type WallKind } from "../wall/CoverWall";
 import { useWallPlace, wallKey } from "../wall/memory";
-import { ALL, type Status, type WallFilter } from "../wall/model";
+import { ALL, type Status, type WallFilter, type WallSort } from "../wall/model";
 import { useLoaded } from "../screens/useLoaded";
 import type { CopyView, PersonSummary, ShelfItem } from "../../shared/types";
 import { tabRoot, type Tab } from "../shell";
@@ -79,7 +79,8 @@ function TabBarView() {
 }
 
 // &kind=friend|holding|… picks another wall, &loading shows the skeleton, &empty shows an empty wall,
-// &status=out|home|unlabelled, &collection=<id> and &q=<words> start with that filter.
+// &status=out|home|unlabelled, &collection=<id>, &q=<words> and &sort=author|added start with that filter.
+// &open=sort opens Sort ▾ once the wall is drawn.
 // &loadfor=<ms> shows the skeleton for that long, then the wall (&loading alone shows it forever).
 // &owned, on a collection kind, gives the wall the top line Shelf gives it: a hidden line while loading, then "Owned by Ann".
 // &remember loads it instead as a screen does: drawn from the read memory, refreshed 600ms later, its place kept.
@@ -117,8 +118,18 @@ function FixtureWall() {
   const kind = (params.get("kind") ?? "mine") as WallKind;
   const [filter, setFilter] = useState<WallFilter>({
     status: (params.get("status") as Status | null) ?? ALL.status, collectionId: params.get("collection") ?? ALL.collectionId,
-    q: params.get("q") ?? undefined,
+    q: params.get("q") ?? undefined, sort: (params.get("sort") as WallSort | null) ?? undefined,
   });
+  useEffect(() => {
+    if (params.get("open") !== "sort") return;
+    const timer = setInterval(() => {
+      const button = document.querySelector<HTMLButtonElement>(".wall-sort > .chip");
+      if (!button) return;
+      clearInterval(timer);
+      button.click();
+    }, 50);
+    return () => clearInterval(timer);
+  }, []);
   const loadFor = Number(params.get("loadfor"));
   const [waiting, setWaiting] = useState(loadFor > 0);
   useEffect(() => {

@@ -73,7 +73,8 @@ export const WALL: ShelfItem[] = WALL_BOOKS.map(([title, author, coverUrl], i) =
   holder: OUT[title] ?? { kind: "member", person: natalie },
   home: !OUT[title],
   collection: KIDS.has(title) ? WALL_COLLECTIONS[1] : TRANSLATED.has(title) ? WALL_COLLECTIONS[2] : WALL_COLLECTIONS[0],
-  addedAt: null,
+  // Spread over 2024 to 2026 for Recently added's year headings; every tenth has no date, for Undated.
+  addedAt: i % 10 === 9 ? null : Date.UTC(2026 - (i % 3), 11 - (i % 12), 1 + (i % 28)),
 }));
 
 // A book's page: Natalie's own copy, a friend's copy that someone else has, one no one owns, and one with the long title.

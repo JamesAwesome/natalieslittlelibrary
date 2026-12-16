@@ -357,8 +357,16 @@ test("a filter that matches nothing says so and offers Show all", () => {
   expect(screen.getByText("No books match.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Show all" }));
-  expect(onFilter).toHaveBeenLastCalledWith(ALL);
+  // Show all clears what narrows the wall, not the order it is in: no sort was picked, so none is passed on.
+  expect(onFilter).toHaveBeenLastCalledWith({ ...ALL, sort: undefined });
   expect(screen.queryByText("Nothing here yet.")).toBeNull();
+});
+
+test("Show all on Author stays on Author", () => {
+  const onFilter = vi.fn();
+  wall({ onFilter, filter: { status: "out", collectionId: "k1", q: "dune", sort: "author" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(onFilter).toHaveBeenLastCalledWith({ ...ALL, sort: "author" });
 });
 
 test("Show all clears a collection too", () => {
@@ -654,6 +662,146 @@ describe("the find box", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(calls.map(([who]) => who)).toEqual(["Find a book", "All collections", "Home library", "Collection"]);
     for (const [, o] of calls) expect(o).toEqual({ preventScroll: true });
+  });
+});
+
+describe("the sort menu", () => {
+  // Thirty books whose title letters (X, Y, Z) differ from their surname letters (A, B, C), half added in each of two
+  // years: enough for the rail under either letter sort.
+  const TITLES = ["Zebra", "Yak", "Xylo"];
+  const AUTHORS = ["Ann Adams", "Bo Brown", "Cy Clark"];
+  const books = Array.from({ length: 30 }, (_, i) => item({
+    copyId: `s${String(i).padStart(2, "0")}`,
+    book: { isbn: null, title: `${TITLES[i % 3]} ${i}`, authors: [AUTHORS[i % 3]], coverUrl: null },
+    addedAt: Date.UTC(i < 15 ? 2026 : 2025, 5, 1 + (i % 15)),
+  }));
+  const sortButton = () => screen.getByRole("button", { name: /^Sort/ });
+  const h2s = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+  const choices = () => within(screen.getByRole("menu", { name: "Sort" })).getAllByRole("menuitemradio");
+
+  test("Sort ▾ offers Title, Author and Recently added on your wall, Title checked by default", () => {
+    wall({ items: books });
+    const button = sortButton();
+    expect(button).toHaveAccessibleName("Sort");
+    expect(button).toHaveAttribute("aria-haspopup", "menu");
+    expect(button).not.toHaveAttribute("data-active");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(choices().map((c) => [c.textContent, c.getAttribute("aria-checked")])).toEqual([
+      ["Title", "true"], ["Author", "false"], ["Recently added", "false"],
+    ]);
+    expect(choices()[0]).toHaveFocus();
+  });
+
+  test("a friend's wall offers Title and Author only, and shows a saved Recently added as Title", () => {
+    const { container } = wall({ kind: "friend", title: "Ann", items: books, filter: { ...ALL, sort: "added" } });
+    expect(sortButton()).toHaveAccessibleName("Sort");
+    fireEvent.click(sortButton());
+    expect(choices().map((c) => [c.textContent, c.getAttribute("aria-checked")])).toEqual([["Title", "true"], ["Author", "false"]]);
+    expect(h2s()).toEqual(["X", "Y", "Z"]);
+    expect(container.querySelector(".alpha-rail")).not.toBeNull();
+  });
+
+  test.each<WallKind>(["holding", "loaned", "my-collection", "friend-collection"])("%s has no Sort ▾ and keeps title order whatever the filter says", (kind) => {
+    wall({ kind, title: "T", items: books, filter: { ...ALL, sort: "author" } });
+    expect(screen.queryByRole("button", { name: /^Sort/ })).toBeNull();
+    expect(h2s()).toEqual(["X", "Y", "Z"]);
+  });
+
+  test("your empty wall has Collection ▾ but no Sort ▾: there is nothing to sort", () => {
+    wall({ items: [] });
+    expect(screen.getByRole("button", { name: "Collection" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Sort/ })).toBeNull();
+  });
+
+  test("picking Author regroups by surname and keeps the rail", () => {
+    const filter: WallFilter = { status: "all", collectionId: "k1", q: "" };
+    const { props, rerender, container } = wall({ items: books, filter });
+    expect(h2s()).toEqual(["X", "Y", "Z"]);
+    expect(container.querySelector(".alpha-rail")).not.toBeNull();
+    fireEvent.click(sortButton());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Author" }));
+    expect(props.onFilter).toHaveBeenLastCalledWith({ ...filter, sort: "author" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(sortButton()).toHaveFocus();
+    rerender(<CoverWall {...props} filter={{ ...filter, sort: "author" }} />);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => [h.textContent, h.id])).toEqual([
+      ["A", "letter-A"], ["B", "letter-B"], ["C", "letter-C"],
+    ]);
+    expect(container.querySelector(".alpha-rail")).not.toBeNull();
+  });
+
+  // Title letters all X, surnames across two letters: the author rail needs its room even though the title rail never shows.
+  test("the rail's room is kept for an author rail the title order would not have", () => {
+    const oneLetter = books.map((b) => ({ ...b, book: { ...b.book, title: `Xylo ${b.copyId}` } }));
+    const { container } = wall({ items: oneLetter, filter: { ...ALL, sort: "author" } });
+    expect(container.querySelector(".alpha-rail")).not.toBeNull();
+    expect(container.querySelector(".wall")).toHaveAttribute("data-rail");
+  });
+
+  test("Recently added shows year headings and no rail, and keeps the rail's room so the covers don't slide", () => {
+    const { container } = wall({ items: books, filter: { ...ALL, sort: "added" } });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => [h.textContent, h.id])).toEqual([["2026", "year-2026"], ["2025", "year-2025"]]);
+    expect(container.querySelector(".alpha-rail")).toBeNull();
+    expect(container.querySelector(".wall")).toHaveAttribute("data-rail");
+  });
+
+  test("the sort button names a non-default sort", () => {
+    const { props, rerender } = wall({ items: books, filter: { ...ALL, sort: "author" } });
+    expect(sortButton()).toHaveAccessibleName("Sort: Author");
+    // What wall.css hides on the narrowest phones, leaving the order's name.
+    expect(within(sortButton()).getByText("Sort:")).toHaveClass("chip-prefix");
+    expect(sortButton()).toHaveAttribute("data-active");
+    rerender(<CoverWall {...props} filter={{ ...ALL, sort: "added" }} />);
+    expect(sortButton()).toHaveAccessibleName("Sort: Recently added");
+    rerender(<CoverWall {...props} filter={{ ...ALL, sort: "title" }} />);
+    expect(sortButton()).toHaveAccessibleName("Sort");
+    expect(sortButton()).not.toHaveAttribute("data-active");
+  });
+
+  test("picking a sort while scrolled past the covers' top brings the top of the covers back; above it, the page stays", () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    rects({ "[data-wall-anchor]": { top: -900 } });
+    vi.stubGlobal("scrollY", 1200);
+    wall({ items: books });
+    fireEvent.click(sortButton());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Recently added" }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 300, behavior: "instant" });
+    vi.restoreAllMocks();
+    scrollTo.mockClear();
+    rects({ "[data-wall-anchor]": { top: 50 } });
+    vi.stubGlobal("scrollY", 0);
+    fireEvent.click(sortButton());
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Author" }));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  test("the sort menu moves with arrows, closes on Escape back to its button", () => {
+    wall({ items: books });
+    const button = sortButton();
+    fireEvent.click(button);
+    const entries = choices();
+    fireEvent.keyDown(entries[0], { key: "ArrowDown" });
+    expect(entries[1]).toHaveFocus();
+    fireEvent.keyDown(entries[1], { key: "End" });
+    expect(entries[2]).toHaveFocus();
+    fireEvent.keyDown(entries[2], { key: "ArrowDown" });
+    expect(entries[0]).toHaveFocus();
+    fireEvent.keyDown(entries[0], { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a tap outside the open sort menu only closes it", () => {
+    const { props } = wall({ items: books });
+    fireEvent.click(sortButton());
+    const chip = screen.getByRole("button", { name: "At home" });
+    fireEvent.pointerDown(chip);
+    fireEvent.click(chip);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(props.onFilter).not.toHaveBeenCalled();
   });
 });
 
