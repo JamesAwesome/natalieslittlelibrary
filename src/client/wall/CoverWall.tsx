@@ -4,7 +4,7 @@ import { Cover, holderLabel, Name, personLabel } from "../screens/BookCard";
 import { AlphaRail } from "./AlphaRail";
 import { useKeepInView } from "./keepInView";
 import { anchorTop, WALL_ANCHOR } from "./memory";
-import { ALL, applyFilter, countLine, groupByLetter, showRail, type Status, type WallFilter } from "./model";
+import { ALL, applyFilter, countLine, groupWall, railLetters, showRail, type Status, type WallFilter } from "./model";
 
 export type WallKind = "mine" | "friend" | "holding" | "loaned" | "my-collection" | "friend-collection";
 
@@ -51,12 +51,12 @@ export function CoverWall(props: Props) {
   const owner = kind === "mine" || kind === "my-collection";
   const chips = kind === "mine" || kind === "friend";
   const shown = applyFilter(items, filter);
-  const groups = groupByLetter(shown);
+  const groups = groupWall(shown, "title");
   const rail = !loading && items.length > 0 && showRail(shown.length, groups.length);
   // The rail's room on the right follows the whole wall, not the filter, so a filter tap that hides or shows the
   // rail never slides the chips row and the grid sideways.
   // (What the filter shows is a subset of the wall, so the rail never shows without its room.)
-  const railRoom = !loading && showRail(items.length, groupByLetter(items).length);
+  const railRoom = !loading && showRail(items.length, groupWall(items, "title").length);
   // Your own wall always has its chips, so Collection ▾ (New collection…, Manage) is there even with no books.
   const chipsShown = chips && !loading && (items.length > 0 || kind === "mine");
   // The find box rides in the chips row, under the chips on a phone; with no books there is nothing to find.
@@ -104,14 +104,14 @@ export function CoverWall(props: Props) {
               <button type="button" onClick={() => onFilter(ALL)}>Show all</button>
             </div>
           ) : groups.map((g) => (
-            <section key={g.letter} className="wall-group">
-              <h2 id={letterId(g.letter)} className="wall-letter">{g.letter}</h2>
+            <section key={g.id} className="wall-group">
+              <h2 id={g.id} className="wall-letter">{g.heading}</h2>
               <ul className="wall-grid">
                 {g.items.map((it) => <Tile key={it.copyId} kind={kind} item={it} />)}
               </ul>
             </section>
           ))}
-          {rail && <AlphaRail present={groups.map((g) => g.letter)} onPick={pick} onTop={() => window.scrollTo({ top: 0, behavior: "instant" })} />}
+          {rail && <AlphaRail present={railLetters(groups)} onPick={pick} onTop={() => window.scrollTo({ top: 0, behavior: "instant" })} />}
         </>
       )}
     </div>

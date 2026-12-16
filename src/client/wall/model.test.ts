@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { item, ann } from "../screens/shelfFixtures";
-import { ALL, RAIL_MARKS, RAIL_STRIP, applyFilter, countLine, groupByLetter, letterOf, markAt, matchesQuery, showRail, sortKey, targetLetter } from "./model";
+import { ALL, RAIL_MARKS, RAIL_STRIP, applyFilter, countLine, groupWall, letterOf, markAt, matchesQuery, railLetters, showRail, sortKey, targetLetter } from "./model";
 
 const titled = (copyId: string, title: string) => item({ copyId, book: { isbn: null, title, authors: [], coverUrl: null } });
 
@@ -23,13 +23,14 @@ describe("sortKey and letterOf", () => {
   });
 });
 
-describe("groupByLetter", () => {
+describe("groupWall by title", () => {
   test("A to Z, then # last, empty groups omitted", () => {
-    const g = groupByLetter([titled("1", "1984"), titled("2", "Zebra"), titled("3", "The Apple"), titled("4", "'Salem's Lot")]);
-    expect(g.map((x) => x.letter)).toEqual(["A", "Z", "#"]);
+    const g = groupWall([titled("1", "1984"), titled("2", "Zebra"), titled("3", "The Apple"), titled("4", "'Salem's Lot")], "title");
+    expect(g.map((x) => x.heading)).toEqual(["A", "Z", "#"]);
+    expect(g.map((x) => x.id)).toEqual(["letter-A", "letter-Z", "letter-hash"]);
   });
   test("numeric order within a group, ties by copyId", () => {
-    const g = groupByLetter([titled("b", "Book 10"), titled("c", "Book 2"), titled("z", "Same"), titled("a", "Same")]);
+    const g = groupWall([titled("b", "Book 10"), titled("c", "Book 2"), titled("z", "Same"), titled("a", "Same")], "title");
     expect(g[0].items.map((i) => i.copyId)).toEqual(["c", "b"]);
     expect(g[1].items.map((i) => i.copyId)).toEqual(["a", "z"]);
   });
@@ -45,16 +46,59 @@ describe("groupByLetter", () => {
     expect(seen).toEqual(["en"]);
   });
   test("sorts by the article-free key, so The Call of the Wild precedes Cello", () => {
-    const g = groupByLetter([titled("1", "Cello"), titled("2", "The Call of the Wild")]);
+    const g = groupWall([titled("1", "Cello"), titled("2", "The Call of the Wild")], "title");
     expect(g[0].items.map((i) => i.copyId)).toEqual(["2", "1"]);
   });
   test("leading whitespace is ignored when sorting", () => {
-    const g = groupByLetter([titled("1", "Ham"), titled("2", "  The Hobbit")]);
+    const g = groupWall([titled("1", "Ham"), titled("2", "  The Hobbit")], "title");
     expect(g[0].items.map((i) => i.copyId)).toEqual(["1", "2"]);
   });
   test("case does not split ties; copyId decides", () => {
-    const g = groupByLetter([titled("b", "dune"), titled("a", "Dune")]);
+    const g = groupWall([titled("b", "dune"), titled("a", "Dune")], "title");
     expect(g[0].items.map((i) => i.copyId)).toEqual(["a", "b"]);
+  });
+});
+
+const by = (copyId: string, title: string, authors: string[], addedAt?: number | null) =>
+  item({ copyId, book: { isbn: null, title, authors, coverUrl: null }, ...(addedAt === undefined ? {} : { addedAt }) });
+
+describe("groupWall by author", () => {
+  test("groups by surname letter and orders by surname, then given name, then title", () => {
+    const g = groupWall([
+      by("1", "Lessing book", ["Doris Lessing"]),
+      by("2", "Left Hand", ["Ursula K. Le Guin"]),
+      by("3", "Dune Messiah", ["Frank Herbert"]),
+      by("4", "Children of Dune", ["Frank Herbert"]),
+      by("5", "Anon", []),
+    ], "author");
+    expect(g.map((x) => x.heading)).toEqual(["H", "L", "#"]);
+    expect(g[0].items.map((i) => i.copyId)).toEqual(["4", "3"]);
+    expect(g[1].items.map((i) => i.copyId)).toEqual(["2", "1"]);
+    expect(g[2].items.map((i) => i.copyId)).toEqual(["5"]);
+  });
+  test("folds accents in the letter", () => {
+    const g = groupWall([by("1", "Love", ["Gabriel García Márquez"])], "author");
+    expect(g.map((x) => x.heading)).toEqual(["M"]);
+  });
+});
+
+describe("groupWall by added", () => {
+  const at = (y: number) => Date.UTC(y, 5, 15);
+  test("is newest first under year headings, undated last", () => {
+    const g = groupWall([
+      by("a", "A", [], at(2025)),
+      by("b", "B", [], at(2026)),
+      by("d", "D", [], null),
+      by("c", "C", [], at(2026)),
+      by("e", "E", [], at(2026) + 1000),
+    ], "added");
+    expect(g.map((x) => x.id)).toEqual(["year-2026", "year-2025", "year-undated"]);
+    expect(g.map((x) => x.heading)).toEqual(["2026", "2025", "Undated"]);
+    expect(g[0].items.map((i) => i.copyId)).toEqual(["e", "b", "c"]);
+  });
+  test("railLetters is empty for year groups", () => {
+    expect(railLetters(groupWall([by("a", "A", [], at(2026))], "added"))).toEqual([]);
+    expect(railLetters(groupWall([titled("1", "Apple"), titled("2", "Zed")], "title"))).toEqual(["A", "Z"]);
   });
 });
 
