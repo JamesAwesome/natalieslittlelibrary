@@ -71,8 +71,8 @@ function groupByYear<T extends Sortable>(items: T[]): WallGroup<T>[] {
 export const railLetters = (groups: WallGroup<unknown>[]): string[] => groups.filter((g) => g.id.startsWith("letter-")).map((g) => g.heading);
 
 export type Status = "all" | "home" | "out" | "unlabelled";
-/** `q` is what's typed in the find box; absent or blank, it matches every book. */
-export type WallFilter = { status: Status; collectionId: string | null; q?: string };
+/** `q` is what's typed in the find box; absent or blank, it matches every book. `sort` is absent for the title order. */
+export type WallFilter = { status: Status; collectionId: string | null; q?: string; sort?: WallSort };
 export const ALL: WallFilter = { status: "all", collectionId: null };
 
 // Letters NFD leaves whole, spelled as an English keyboard would type them: "nesbo" finds Nesbø.

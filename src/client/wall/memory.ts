@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ALL, type WallFilter } from "./model";
+import { ALL, type WallFilter, type WallSort } from "./model";
 
 /**
  * `scrollY` is the page offset, kept as the fallback. `anchor`, when the wall's anchor was on the page, is the
@@ -18,6 +18,7 @@ export function anchorTop(): number | null {
 }
 
 const STATUSES = ["all", "home", "out", "unlabelled"];
+const SORTS: string[] = ["title", "author", "added"];
 
 /**
  * What the screens pass as the key: one place per member and path. A place outlives sign-out (and a write's clear,
@@ -34,15 +35,18 @@ function parse(raw: string | null): WallPlace | null {
     if (typeof v !== "object" || v === null) return null;
     const { filter, scrollY, anchor } = v as { filter?: unknown; scrollY?: unknown; anchor?: unknown };
     if (typeof filter !== "object" || filter === null) return null;
-    const { status, collectionId, q } = filter as { status?: unknown; collectionId?: unknown; q?: unknown };
+    const { status, collectionId, q, sort } = filter as { status?: unknown; collectionId?: unknown; q?: unknown; sort?: unknown };
     if (typeof status !== "string" || !STATUSES.includes(status)) return null;
     if (collectionId !== null && typeof collectionId !== "string") return null;
     // Absent in places saved before the find box.
     if (q !== undefined && typeof q !== "string") return null;
+    // Absent in places saved before the sort menu; absent means title.
+    if (sort !== undefined && (typeof sort !== "string" || !SORTS.includes(sort))) return null;
     if (typeof scrollY !== "number" || !Number.isFinite(scrollY) || scrollY < 0) return null;
     if (anchor !== undefined && (typeof anchor !== "number" || !Number.isFinite(anchor))) return null;
     const place: WallPlace = { filter: { status: status as WallFilter["status"], collectionId }, scrollY };
     if (q !== undefined) place.filter.q = q;
+    if (sort !== undefined) place.filter.sort = sort as WallSort;
     if (anchor !== undefined) place.anchor = anchor;
     return place;
   } catch {
