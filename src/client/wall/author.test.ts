@@ -13,6 +13,14 @@ describe("authorKey", () => {
     ["Van Morrison", "Morrison", "Van"],
     ["  Octavia   E.  Butler ", "Butler", "Octavia E."],
     ["", "", ""],
+    ["Edith St. John", "St. John", "Edith"],
+    ["Ruth St. Denis", "St. Denis", "Ruth"],
+    ["Weird Al Yankovic", "Yankovic", "Weird Al"],
+    ["Bessel van der Kolk", "van der Kolk", "Bessel"],
+    ["Juan de la Cruz", "de la Cruz", "Juan"],
+    ["Thurston Howell III", "Howell", "Thurston"],
+    ["John Smith Sr.", "Smith", "John"],
+    ["Mary Ivanova", "Ivanova", "Mary"],
   ])("%j", (name, surname, rest) => {
     expect(authorKey(name)).toEqual({ surname, rest });
   });

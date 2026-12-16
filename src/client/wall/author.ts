@@ -1,5 +1,5 @@
 // Lower-case words that belong to the surname they precede: "du Maurier", "Le Guin".
-const PARTICLES = new Set(["de", "del", "della", "di", "da", "du", "des", "der", "den", "van", "von", "la", "le", "el", "al", "bin", "ibn", "ter", "ten"]);
+const PARTICLES = new Set(["le", "la", "de", "du", "da", "di", "del", "della", "van", "von", "der", "den", "ten", "ter", "st.", "st"]);
 const SUFFIX = /(?:,\s*|\s+)(?:jr|sr|ii|iii|iv)\.?$/i;
 
 /** Splits a display name into the part to sort by and the rest: "Ursula K. Le Guin" → Le Guin / Ursula K. */

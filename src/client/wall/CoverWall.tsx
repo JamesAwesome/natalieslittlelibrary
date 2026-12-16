@@ -4,7 +4,7 @@ import { Cover, holderLabel, Name, personLabel } from "../screens/BookCard";
 import { AlphaRail } from "./AlphaRail";
 import { useKeepInView } from "./keepInView";
 import { anchorTop, WALL_ANCHOR } from "./memory";
-import { ALL, applyFilter, countLine, groupWall, railLetters, showRail, type Status, type WallFilter } from "./model";
+import { ALL, applyFilter, countLine, groupWall, letterId, railLetters, showRail, type Status, type WallFilter } from "./model";
 
 export type WallKind = "mine" | "friend" | "holding" | "loaned" | "my-collection" | "friend-collection";
 
@@ -35,8 +35,6 @@ const STATUS: Record<"mine" | "friend", [Status, string][]> = {
   mine: [["all", "All"], ["home", "At home"], ["out", "Lent out"], ["unlabelled", "No label"]],
   friend: [["all", "All"], ["home", "At home"]],
 };
-
-const letterId = (l: string) => `letter-${l === "#" ? "hash" : l}`;
 
 // The one short line under a cover, when it applies. Names go through personLabel and holderLabel.
 function note(kind: WallKind, it: ShelfItem): ReactNode {

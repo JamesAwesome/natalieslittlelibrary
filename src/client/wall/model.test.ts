@@ -76,6 +76,24 @@ describe("groupWall by author", () => {
     expect(g[1].items.map((i) => i.copyId)).toEqual(["2", "1"]);
     expect(g[2].items.map((i) => i.copyId)).toEqual(["5"]);
   });
+  test("two authors sharing a surname order by given name", () => {
+    const g = groupWall([by("1", "Villette", ["Emily Brontë"]), by("2", "Jane Eyre", ["Charlotte Brontë"]), by("3", "Agnes Grey", ["Anne Brontë"])], "author");
+    expect(g[0].items.map((i) => i.copyId)).toEqual(["3", "2", "1"]);
+  });
+  test("a book is filed under its first author", () => {
+    const g = groupWall([by("1", "Good Omens", ["Neil Gaiman", "Terry Pratchett"])], "author");
+    expect(g.map((x) => x.heading)).toEqual(["G"]);
+  });
+  test("the letter comes from the surname as is, not with an article dropped", () => {
+    const g = groupWall([by("1", "Book", ["An Lee, Jo"])], "author");
+    expect(g.map((x) => x.heading)).toEqual(["A"]);
+  });
+  test("authorless books sit first in # by title, whatever the input order", () => {
+    const books = [by("1", "Zed", []), by("2", "Ørn", ["Øystein Ørn"]), by("3", "Haruki", ["村上 春樹"]), by("4", "Alpha", [])];
+    const perms = [[0, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1]];
+    const outs = perms.map((p) => groupWall(p.map((i) => books[i]), "author")[0].items.map((i) => i.copyId));
+    for (const o of outs) expect(o).toEqual(["4", "1", "2", "3"]);
+  });
   test("folds accents in the letter", () => {
     const g = groupWall([by("1", "Love", ["Gabriel García Márquez"])], "author");
     expect(g.map((x) => x.heading)).toEqual(["M"]);
@@ -95,6 +113,10 @@ describe("groupWall by added", () => {
     expect(g.map((x) => x.id)).toEqual(["year-2026", "year-2025", "year-undated"]);
     expect(g.map((x) => x.heading)).toEqual(["2026", "2025", "Undated"]);
     expect(g[0].items.map((i) => i.copyId)).toEqual(["e", "b", "c"]);
+  });
+  test("years are UTC, so a New Year's boundary does not depend on the time zone", () => {
+    const g = groupWall([by("a", "A", [], Date.UTC(2025, 11, 31, 23, 30)), by("b", "B", [], Date.UTC(2026, 0, 1, 0, 30))], "added");
+    expect(g.map((x) => x.id)).toEqual(["year-2026", "year-2025"]);
   });
   test("railLetters is empty for year groups", () => {
     expect(railLetters(groupWall([by("a", "A", [], at(2026))], "added"))).toEqual([]);

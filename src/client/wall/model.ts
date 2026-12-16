@@ -11,7 +11,12 @@ export function sortKey(title: string): string {
 
 /** A–Z for the sort key's first character (accents folded), else "#". Ø, Æ and ß fall under "#" for now. */
 export function letterOf(title: string): string {
-  const first = sortKey(title.trim()).normalize("NFD").replace(/\p{M}/gu, "").charAt(0).toUpperCase();
+  return plainLetter(sortKey(title.trim()));
+}
+
+// A–Z for the first character, accents folded, else "#"; no article is dropped (a surname is not a title).
+function plainLetter(s: string): string {
+  const first = s.trim().normalize("NFD").replace(/\p{M}/gu, "").charAt(0).toUpperCase();
   return /^[A-Z]$/.test(first) ? first : "#";
 }
 
@@ -21,7 +26,7 @@ export type WallGroup<T> = { id: string; heading: string; items: T[] };
 
 type Sortable = { copyId?: string; book: { title: string; authors: string[] }; addedAt?: number | null };
 
-const letterId = (l: string) => `letter-${l === "#" ? "hash" : l}`;
+export const letterId = (l: string) => `letter-${l === "#" ? "hash" : l}`;
 const byId = (a: { copyId?: string }, b: { copyId?: string }) => {
   const x = a.copyId ?? "", y = b.copyId ?? "";
   return x < y ? -1 : x > y ? 1 : 0;
@@ -32,7 +37,7 @@ export function groupWall<T extends Sortable>(items: T[], sort: WallSort): WallG
   if (sort === "added") return groupByYear(items);
   // Only the first author files the book; a book with none goes under "#".
   const key = (x: T) => (sort === "author" && x.book.authors[0] !== undefined ? authorKey(x.book.authors[0]) : null);
-  const letter = (x: T) => (sort === "author" ? (key(x) ? letterOf(key(x)!.surname) : "#") : letterOf(x.book.title));
+  const letter = (x: T) => (sort === "author" ? (key(x) ? plainLetter(key(x)!.surname) : "#") : letterOf(x.book.title));
   const byLetter = new Map<string, T[]>();
   for (const it of items) {
     const l = letter(it);
@@ -41,9 +46,9 @@ export function groupWall<T extends Sortable>(items: T[], sort: WallSort): WallG
     else byLetter.set(l, [it]);
   }
   const order = (a: T, b: T) => {
-    const ka = key(a), kb = key(b);
-    const byName = ka && kb ? collator.compare(ka.surname, kb.surname) || collator.compare(ka.rest, kb.rest) : 0;
-    return byName || byTitle(a, b) || byId(a, b);
+    // No author counts as an empty name, so those books sort first and the order stays total.
+    const ka = key(a) ?? { surname: "", rest: "" }, kb = key(b) ?? { surname: "", rest: "" };
+    return collator.compare(ka.surname, kb.surname) || collator.compare(ka.rest, kb.rest) || byTitle(a, b) || byId(a, b);
   };
   return RAIL_MARKS.filter((l) => byLetter.has(l)).map((l) => ({ id: letterId(l), heading: l, items: byLetter.get(l)!.sort(order) }));
 }
@@ -52,7 +57,7 @@ function groupByYear<T extends Sortable>(items: T[]): WallGroup<T>[] {
   const dated = items.filter((i) => i.addedAt != null).sort((a, b) => b.addedAt! - a.addedAt! || byId(a, b));
   const groups: WallGroup<T>[] = [];
   for (const it of dated) {
-    const year = String(new Date(it.addedAt!).getFullYear());
+    const year = String(new Date(it.addedAt!).getUTCFullYear());
     const last = groups[groups.length - 1];
     if (last && last.heading === year) last.items.push(it);
     else groups.push({ id: `year-${year}`, heading: year, items: [it] });

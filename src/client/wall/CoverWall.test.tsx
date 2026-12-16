@@ -484,6 +484,15 @@ test("picking a letter on the rail scrolls its heading to the top instantly", ()
   expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(document.getElementById("letter-C"));
 });
 
+test("picking # on the rail scrolls to the letter-hash heading", () => {
+  const { container } = wall({ items: [...many(26), item({ copyId: "n", book: { isbn: null, title: "1984", authors: [], coverUrl: null } })] });
+  const rail = container.querySelector<HTMLElement>(".alpha-rail")!;
+  rail.setPointerCapture = vi.fn();
+  rail.getBoundingClientRect = () => ({ top: 0, height: 280, bottom: 280, left: 0, right: 44, width: 44, x: 0, y: 0, toJSON() {} });
+  fireEvent.pointerDown(rail, { clientY: 275, pointerId: 1 });
+  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(document.getElementById("letter-hash"));
+});
+
 test("the rail's top band scrolls the page to the top instantly", () => {
   const scrollTo = vi.fn();
   vi.stubGlobal("scrollTo", scrollTo);
