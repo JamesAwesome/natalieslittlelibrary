@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import type { CollectionRef, ShelfItem } from "../../shared/types";
 import { Cover, holderLabel, Name, personLabel } from "../screens/BookCard";
 import { AlphaRail } from "./AlphaRail";
@@ -77,8 +77,11 @@ export function CoverWall(props: Props) {
   // The rail's room on the right follows the whole wall, not the filter or the sort, so a tap that hides or shows the
   // rail never slides the chips row and the grid sideways: there is room whenever either letter order would draw it.
   // (What the filter shows is a subset of the wall, so the rail never shows without its room.)
-  const letterSorts: WallSort[] = chips ? ["title", "author"] : ["title"];
-  const railRoom = !loading && letterSorts.some((s) => showRail(items.length, groupWall(items, s).length));
+  const letterGroups = useMemo(
+    () => (chips ? (["title", "author"] as WallSort[]) : (["title"] as WallSort[])).map((s) => groupWall(items, s).length),
+    [items, chips],
+  );
+  const railRoom = !loading && letterGroups.some((n) => showRail(items.length, n));
   // Your own wall always has its chips, so Collection ▾ (New collection…, Manage) is there even with no books.
   const chipsShown = chips && !loading && (items.length > 0 || kind === "mine");
   // The find box rides in the chips row, under the chips on a phone; with no books there is nothing to find.

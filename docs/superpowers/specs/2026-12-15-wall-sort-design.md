@@ -17,7 +17,7 @@ added lately. Add both orders beside title, using data the library already has.
   ```
 
 - **Author:** by the first author's last name, then the rest of that author's name, then title (today's title key).
-  Lowercase particles stay with the surname, so "Ursula K. Le Guin" files under L as "Le Guin". A trailing suffix
+  Particles stay with the surname whatever their case, so "Ursula K. Le Guin" files under L as "Le Guin". A trailing suffix
   ("Jr.", "Sr.", "II", "III", "IV") is skipped. A book with no author goes under "#". The A–Z rail jumps by surname
   letter, folded as title letters are today.
 - **Recently added:** newest first, under year headings (2026, 2025, …), with no rail. A copy's date follows the
@@ -53,7 +53,7 @@ The maintainer approved the client approach with the design.
 
 ## Left to the builder
 
-- The exact particle list (le, la, de, du, da, di, del, della, van, von, der, den, ten, ter, st.), and how a
+- The exact particle list (le, la, de, du, da, di, del, della, van, von, der, den, ten, ter, st., st), and how a
   particle at the start of a single name behaves.
 - How the date reaches the client: `addedAt` on `ShelfItem`, null on items that aren't the viewer's.
 - The menu's markup and keyboard behaviour, matching `Collection ▾`.
