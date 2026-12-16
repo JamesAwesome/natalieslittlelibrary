@@ -14,7 +14,7 @@ const GAP_MS = 1000; // between one chunk's answer and the next request
 const RETRY_WAITS = [2000, 5000, 12000]; // an "unavailable" or unanswered chunk is asked again after each wait, then the run stops
 const REQUEST_MS = 60000; // a chunk with no answer by then is cut off
 
-type Outcome = { kind: "done"; added: number; skipped: number; listedTwice: number; dated: number; into: { id: string; name: string } | null } | { kind: "stopped"; done: number };
+type Outcome = { kind: "done"; added: number; skipped: number; listedTwice: number; dated: number; filled: number; into: { id: string; name: string } | null } | { kind: "stopped"; done: number };
 type Loaded = { rows: ImportRow[]; skipped: { notOwned: number; notPhysical: number } };
 
 const defaultOf = (list: CollectionSummary[]) => (list.find((c) => c.isDefault) ?? list[0])?.id ?? "";
@@ -201,6 +201,7 @@ export function Import({ member, returnTo }: { member: Member | null; returnTo: 
       let added = 0;
       let skipped = 0;
       let dated = 0;
+      let filled = 0;
       let done = 0;
       // Rows that repeat an earlier row in the file are always skipped by the server; they are counted apart from books already held.
       const seen = new Set<string>();
@@ -227,12 +228,13 @@ export function Import({ member, returnTo }: { member: Member | null; returnTo: 
         added += r.added;
         skipped += r.skipped;
         dated += r.dated ?? 0; // an older Worker does not send it
+        filled += r.filled ?? 0; // nor this
         done += chunks[i].length;
         setProgress({ added, total });
       }
       const into = list.find((c) => c.id === target) ?? list.find((c) => c.isDefault) ?? null;
       setProgress(null);
-      setOutcome({ kind: "done", added, skipped, listedTwice, dated, into: into && { id: into.id, name: into.name } });
+      setOutcome({ kind: "done", added, skipped, listedTwice, dated, filled, into: into && { id: into.id, name: into.name } });
     });
   }
 
@@ -259,8 +261,14 @@ export function Import({ member, returnTo }: { member: Member | null; returnTo: 
         <input id="import-file" type="file" accept=".csv,text/csv" disabled={busy} onChange={(e) => void onFile(e)} />
       </p>
       {readFailed && <p role="alert" className="refusal">We couldn't read that file.</p>}
-      {parsed !== null && !parsed.ok && (
+      {parsed !== null && !parsed.ok && "missing" in parsed && (
         <p role="alert" className="refusal">This doesn't look like a StoryGraph export. Missing: {parsed.missing.join(", ")}.</p>
+      )}
+      {parsed !== null && !parsed.ok && "mangled" in parsed && (
+        <p role="alert" className="refusal">
+          A spreadsheet app has changed this file's ISBNs (they read like 9.78E+12), so its books can't be looked up. Export again
+          from StoryGraph and pick the new file without opening it first.
+        </p>
       )}
       {garbled && <p role="alert" className="refusal">This file doesn't look like UTF-8; some titles may be garbled.</p>}
       {ready !== null && (
@@ -314,6 +322,7 @@ export function Import({ member, returnTo }: { member: Member | null; returnTo: 
             Added {outcome.added}. {Math.max(0, outcome.skipped - outcome.listedTwice)} were already in your books.
             {outcome.listedTwice > 0 && ` ${outcome.listedTwice} listed twice in the file.`}
             {outcome.dated > 0 && ` Filled in dates for ${outcome.dated} you already had.`}
+            {outcome.filled > 0 && ` Found the ISBN for ${outcome.filled} you already had.`}
           </p>
           <p>
             {outcome.into !== null

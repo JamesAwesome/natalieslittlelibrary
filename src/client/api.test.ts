@@ -180,7 +180,7 @@ test("an imported StoryGraph row travels as title, authors and isbn under collec
   const { parseExport } = await import("./storygraph");
   const parsed = parseExport(FIXTURE);
   if (!parsed.ok) throw new Error("fixture");
-  const f = stubFetch(async () => json({ added: 0, skipped: 0, dated: 0 }));
+  const f = stubFetch(async () => json({ added: 0, skipped: 0, dated: 0, filled: 0 }));
   await importRows("k1", parsed.rows);
   const raw = String((f.mock.calls[0][1] as RequestInit).body);
   const body = JSON.parse(raw) as { collectionId: string; rows: Record<string, unknown>[] };

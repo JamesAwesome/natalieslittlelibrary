@@ -125,7 +125,8 @@ export function createUnlabelled(
       for (const r of results) have.add(r.isbn);
     }
     // ISBNs the importer already holds or gave up (by the book's ISBN or by import_isbn) are skipped by the write, so they
-    // are not asked about.
+    // are not asked about. A copy of theirs still on a title-only book does not count: the lookup is asked again, so a
+    // re-import can fill it (below) once the book is found.
     const held = new Set<string>();
     if (isbns.length > 0) {
       const wanted = "(select isbn from wanted)";
@@ -133,7 +134,7 @@ export function createUnlabelled(
       const { results } = await db
         .prepare(
           `with wanted(isbn) as (values ${isbns.map(() => "(?)").join(", ")})
-           select b.isbn as book_isbn, c.import_isbn from ${OWNS} and ${match}
+           select b.isbn as book_isbn, c.import_isbn from ${OWNS} and b.isbn is not null and ${match}
            union all
            select b.isbn as book_isbn, c.import_isbn from ${GAVE_UP} and ${match}`,
         )
@@ -162,10 +163,12 @@ export function createUnlabelled(
         : { sql: "exists (select 1 from collections where id = ? and owner_id = ?)", binds: [collectionId, owner.id], column: "?" };
 
     // Statements for a chunk of n rows: n * 4 (date fill, book, copy, event), plus the two of ensureDefault when there is no
-    // chosen collection; at most 4 * 20 + 2 = 82. A D1 batch is one query, and the limits page names no cap on statements
-    // in it. Bound parameters: a book insert takes at most 6 + 1 + 2 + 10 = 19, a copy insert 8 + 1 + 2 + 10 + 1 = 22
-    // (a named destination adds one more to each), an event 4, a date fill 1 + 3 + 4 = 8; the widest is 23, well
-    // under 100.
+    // chosen collection, plus at most 3 for each title-only copy a re-import fills (one per copy, however many match); for
+    // an import with nothing to fill that is at most 4 * 20 + 2 = 82. A D1 batch is one query, and the limits page names
+    // no cap on statements in it. Bound parameters: a book insert takes at most 6 + 1 + 2 + 10 = 19, a copy insert
+    // 8 + 1 + 2 + 10 + 1 = 22 (a named destination adds one more to each), an event 4, a date fill 1 + 3 + 4 = 8, a fill's
+    // book insert 6 + 4 = 10 and its move 2 + 4 + 1 = 7; the widest is 23, well under 100. The fill's read binds
+    // 4 * 20 + 1 = 81: a fifth column per row, or a larger MAX_BATCH, would pass D1's 100.
     const statements: D1PreparedStatement[] = [];
     if (collectionId === null) statements.push(...ensureDefault(db, owner.id, at));
     const copyAt: number[] = [];
@@ -182,6 +185,62 @@ export function createUnlabelled(
           .bind(addedOnToMs(row.addedOn), owner.id, owner.id, owner.id, ...match.binds),
       );
     }
+    // A re-import fills in the importer's own title-only copies: those noted with the row's ISBN, and those with no ISBN
+    // noted whose book has the row's exact title and authors (a file whose ISBNs never arrived leaves these). When the
+    // ISBN's facts are known the copy moves to the ISBN's book, as labelling an imported miss does; when they are not,
+    // the copy is only noted with the ISBN, so a later re-import, or labelling or scanning it, fills it. A copy matching
+    // two rows takes the first. These go before the rows' own inserts, which skip these copies either way.
+    const moveAt: number[] = [];
+    const isbnRows = rows.filter((r): r is CleanRow & { isbn: string } => r.isbn !== null);
+    if (isbnRows.length > 0) {
+      const { results: titleOnly } = await db
+        .prepare(
+          `with wanted(i, isbn, title, authors) as (values ${isbnRows.map(() => "(?, ?, ?, ?)").join(", ")})
+           select c.id as copy_id, c.book_id, w.isbn from copies c join books b on b.id = c.book_id
+           join wanted w on (c.import_isbn = w.isbn or (c.import_isbn is null and b.title = w.title and b.authors = w.authors))
+           where c.owner_id = ? and b.isbn is null
+           order by w.i`,
+        )
+        .bind(...isbnRows.flatMap((r, i) => [i, r.isbn, r.title, JSON.stringify(r.authors)]), owner.id)
+        .all<{ copy_id: string; book_id: string; isbn: string }>();
+      const seen = new Set<string>();
+      for (const t of titleOnly) {
+        if (seen.has(t.copy_id)) continue;
+        seen.add(t.copy_id);
+        // The copy as it was read: if it has moved since, every statement here leaves it alone.
+        const still = `id = ? and owner_id = ? and book_id = ? and ${ACTIVE}`;
+        const stillBinds = [t.copy_id, owner.id, t.book_id, owner.id];
+        const facts = have.has(t.isbn) ? null : cleanBookFacts(looked.get(t.isbn));
+        if (!have.has(t.isbn) && !facts) {
+          statements.push(db.prepare(`update copies set import_isbn = ? where ${still} and import_isbn is null`).bind(t.isbn, ...stillBinds));
+          continue;
+        }
+        if (facts) {
+          statements.push(
+            db
+              .prepare(
+                `insert into books (id, isbn, title, authors, cover_url, created_at)
+                 select ?, ?, ?, ?, ?, ? where exists (select 1 from copies where ${still})
+                 on conflict(isbn) do nothing`,
+              )
+              .bind(crypto.randomUUID(), t.isbn, facts.title, JSON.stringify(facts.authors), facts.coverUrl, at, ...stillBinds),
+          );
+        }
+        moveAt.push(statements.length);
+        statements.push(
+          db
+            .prepare(
+              `update copies set book_id = (select id from books where isbn = ?), import_isbn = ?
+               where ${still} and exists (select 1 from books where isbn = ?)`,
+            )
+            .bind(t.isbn, t.isbn, ...stillBinds, t.isbn),
+          db
+            .prepare("delete from books where id = ? and isbn is null and not exists (select 1 from copies where book_id = ?)")
+            .bind(t.book_id, t.book_id),
+        );
+      }
+    }
+
     for (const row of rows) {
       const authorsJson = JSON.stringify(row.authors);
       // Skip a row the importer already has or gave up: by ISBN where the row has one, and by exact title and authors on a
@@ -248,7 +307,8 @@ export function createUnlabelled(
       if (collectionId !== null && !(await collectionIsTheirs(collectionId, owner.id))) return { rejected: "not-found" };
     }
     const dated = fillAt.reduce((n, i) => n + results[i].meta.changes, 0);
-    return { added, skipped: rows.length - added, dated };
+    const filled = moveAt.reduce((n, i) => n + results[i].meta.changes, 0);
+    return { added, skipped: rows.length - added, dated, filled };
   }
 
   // Binds the label to the owner's copy. Both statements carry the whole state the decision was made against: the label

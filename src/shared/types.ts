@@ -42,7 +42,7 @@ export type Shelf = { collection: CollectionSummary; owner: Person; items: Shelf
 export type Candidates = { sameIsbn: ShelfItem | null; similar: ShelfItem[] };
 export type ImportRow = { title: string; authors: string[]; isbn: string | null; addedOn: string | null };
 // `dated` counts copies a re-import gave a Date Added, so the screen can say so.
-export type ImportResult = { added: number; skipped: number; dated: number };
+export type ImportResult = { added: number; skipped: number; dated: number; filled: number };
 export type LabelView =
   | { kind: "unknown" }
   | { kind: "blank"; code: string }

@@ -1085,7 +1085,7 @@ test("an import body over 16 KB is 400; 21 rows is 400; a collectionId that is n
   expect(twenty.status).toBe(200);
   const ok = await send("POST", "/api/imports", cookie, { rows: [row] });
   expect(ok.status).toBe(200);
-  expect(await ok.json()).toEqual({ added: 1, skipped: 0, dated: 0 });
+  expect(await ok.json()).toEqual({ added: 1, skipped: 0, dated: 0, filled: 0 });
   for (const collectionId of [5, true, {}, []]) {
     expect((await send("POST", "/api/imports", cookie, { collectionId, rows: [row] })).status).toBe(400);
   }
@@ -1108,7 +1108,7 @@ test("an import chunk of 12000 bytes (20 rows, 32-char id) is accepted, and a bo
   expect(bytes(body)).toBeGreaterThan(11900);
   const fits = await call("/api/imports", { method: "POST", headers: { cookie }, body });
   expect(fits.status).toBe(200);
-  expect(await fits.json()).toEqual({ added: 20, skipped: 0, dated: 0 });
+  expect(await fits.json()).toEqual({ added: 20, skipped: 0, dated: 0, filled: 0 });
   const tooBig = sized(200, 4); // valid rows, so only the body bound can refuse it
   expect(bytes(tooBig)).toBeGreaterThan(16 * 1024);
   expect((await call("/api/imports", { method: "POST", headers: { cookie }, body: tooBig })).status).toBe(400);
