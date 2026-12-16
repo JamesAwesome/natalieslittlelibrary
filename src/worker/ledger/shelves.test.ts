@@ -59,7 +59,7 @@ test("collectionsOf sorts non-default collections by name, ignoring case", async
 test("a shelf lists its copies by title with holder, home, and labelled", async () => {
   const { ledger, dune, emma } = await fixture();
   const home = ok(await ledger.collectionsOf(natalie.id)).collections[0];
-  const shelf: Shelf = ok(await ledger.shelf(home.id));
+  const shelf: Shelf = ok(await ledger.shelf(home.id, null));
   expect(shelf.owner.id).toBe(natalie.id);
   expect(shelf.collection).toEqual(home);
   expect(shelf.items.map((i) => i.book.title)).toEqual(["Dune", "Emma", "Zeta"]);
@@ -76,7 +76,7 @@ test("a copy with a null collection_id shows on its owner's default shelf and in
   await rawUnlabelled("c-null", natalie.id, null, "Old code");
   const home = ok(await ledger.collectionsOf(natalie.id)).collections[0];
   expect(home).toMatchObject({ count: 2, unlabelled: 1 });
-  const shelf = ok(await ledger.shelf(home.id));
+  const shelf = ok(await ledger.shelf(home.id, null));
   const old = shelf.items.find((i) => i.copyId === "c-null")!;
   expect(old.collection).toEqual({ id: home.id, name: "Home library" });
   const v = ok(await ledger.viewCopy("c-null", natalie));
@@ -107,15 +107,15 @@ test("a backfilled 32-hex collection id reads like any other", async () => {
   const hex = "0123456789abcdef0123456789abcdef";
   await env.DB.prepare("insert into collections (id, owner_id, name, name_key, is_default, created_at) values (?, ?, 'Home library', 'home library', 1, 0)").bind(hex, kim.id).run();
   await rawUnlabelled("c-hex", kim.id, hex, "Hexed");
-  expect(ok(await ledger.shelf(hex)).items.map((i) => i.copyId)).toEqual(["c-hex"]);
+  expect(ok(await ledger.shelf(hex, null)).items.map((i) => i.copyId)).toEqual(["c-hex"]);
 });
 
 test("no shelf, collections list, holding list, or copy by id contains a label code", async () => {
   const { ledger, codes, dune, atBeach, beach } = await fixture();
   const home = ok(await ledger.collectionsOf(natalie.id)).collections[0];
   const outputs = [
-    ok(await ledger.shelf(home.id)),
-    ok(await ledger.shelf(beach.id)),
+    ok(await ledger.shelf(home.id, null)),
+    ok(await ledger.shelf(beach.id, null)),
     ok(await ledger.collectionsOf(natalie.id)),
     await ledger.holding(sam),
   ];
@@ -144,7 +144,7 @@ test("no shelf, collections list, holding list, or copy by id contains a label c
 test("no shelf or holding list contains an email address", async () => {
   const { ledger, beach } = await fixture();
   const home = ok(await ledger.collectionsOf(natalie.id)).collections[0];
-  for (const o of [ok(await ledger.shelf(home.id)), ok(await ledger.shelf(beach.id)), await ledger.holding(sam), ok(await ledger.collectionsOf(natalie.id))]) {
+  for (const o of [ok(await ledger.shelf(home.id, null)), ok(await ledger.shelf(beach.id, null)), await ledger.holding(sam), ok(await ledger.collectionsOf(natalie.id))]) {
     expect(JSON.stringify(o)).not.toContain("@");
   }
 });
@@ -212,21 +212,21 @@ test("the public label view has no collection and no names", async () => {
 
 test.each(["shelf", "collectionsOf", "viewCopy"] as const)("%s of something unknown is not-found", async (name) => {
   const { ledger } = make();
-  const r = name === "viewCopy" ? await ledger.viewCopy("nope", natalie) : await ledger[name]("nope");
+  const r = name === "viewCopy" ? await ledger.viewCopy("nope", natalie) : name === "shelf" ? await ledger.shelf("nope", null) : await ledger[name]("nope");
   expect(r).toEqual({ rejected: "not-found" });
 });
 
 test("a shelf is its own collection's: the header is the one asked for, while others exist", async () => {
   const { ledger, beach } = await fixture();
-  const s = ok(await ledger.shelf(beach.id));
+  const s = ok(await ledger.shelf(beach.id, null));
   expect(s.collection.id).toBe(beach.id);
   expect(s.collection.name).toBe("Beach house");
   expect(s.owner.id).toBe(natalie.id);
   const samHome = ok(await ledger.collectionsOf(sam.id)).collections[0];
-  const sh = ok(await ledger.shelf(samHome.id));
+  const sh = ok(await ledger.shelf(samHome.id, null));
   expect(sh.owner).toMatchObject({ id: sam.id, name: "Sam" });
   expect(sh.collection.id).toBe(samHome.id);
-  expect(await ledger.shelf("nope")).toEqual({ rejected: "not-found" });
+  expect(await ledger.shelf("nope", null)).toEqual({ rejected: "not-found" });
 });
 
 test("a null-collection copy is in its own owner's default, not another member's", async () => {
@@ -236,8 +236,8 @@ test("a null-collection copy is in its own owner's default, not another member's
   const samHome = ok(await ledger.collectionsOf(sam.id)).collections[0];
   expect(samHome).toMatchObject({ count: 2, unlabelled: 1 });
   expect(natHome.count).toBe(3);
-  expect(ok(await ledger.shelf(samHome.id)).items.map((i) => i.copyId).sort()).toEqual([sams.copyId, "c-sam-null"].sort());
-  expect(ok(await ledger.shelf(natHome.id)).items.map((i) => i.copyId)).not.toContain("c-sam-null");
+  expect(ok(await ledger.shelf(samHome.id, null)).items.map((i) => i.copyId).sort()).toEqual([sams.copyId, "c-sam-null"].sort());
+  expect(ok(await ledger.shelf(natHome.id, null)).items.map((i) => i.copyId)).not.toContain("c-sam-null");
   await env.DB.prepare("delete from copies where id = 'c-sam-null'").run();
 });
 
@@ -246,7 +246,7 @@ test("a null-collection copy of an owner with no default is on no shelf", async 
   await rawUnlabelled("c-kim-null", kim.id, null, "Kim old");
   for (const m of [natalie, sam]) {
     for (const k of ok(await ledger.collectionsOf(m.id)).collections) {
-      expect(ok(await ledger.shelf(k.id)).items.map((i) => i.copyId)).not.toContain("c-kim-null");
+      expect(ok(await ledger.shelf(k.id, null)).items.map((i) => i.copyId)).not.toContain("c-kim-null");
     }
   }
   await env.DB.prepare("delete from copies where id = 'c-kim-null'").run();
@@ -261,7 +261,7 @@ test("a null-collection copy is in the owner's default, not their first collecti
   const list = ok(await ledger.collectionsOf(kim.id)).collections;
   expect(list.map((c) => [c.name, c.count])).toEqual([["Attic", 1], ["Zoo", 0]]);
   expect(ok(await ledger.viewCopy("c-k", kim)).collection).toEqual({ id: attic.id, name: "Attic" });
-  expect(ok(await ledger.shelf(zoo.id)).items).toEqual([]);
+  expect(ok(await ledger.shelf(zoo.id, null)).items).toEqual([]);
   await env.DB.prepare("delete from copies where id = 'c-k'").run();
 });
 
@@ -288,9 +288,41 @@ test("a shelf item held by a placeholder shows the placeholder; a removed holder
   const { ledger, emma, dune } = await fixture();
   await env.DB.prepare("insert into people (id, created_by, name, name_key, created_at) values ('p-sarah', ?, 'Sarah', 'sarah', 1)").bind(natalie.id).run();
   await env.DB.prepare("update copies set holder_member_id = null, holder_person_id = 'p-sarah' where id = ?").bind(emma.copyId).run();
-  const items = ok(await ledger.shelf(ok(await ledger.collectionsOf(natalie.id)).collections[0].id)).items;
+  const items = ok(await ledger.shelf(ok(await ledger.collectionsOf(natalie.id)).collections[0].id, null)).items;
   expect(items.find((i) => i.copyId === emma.copyId)!.holder).toEqual({ kind: "person", id: "p-sarah", name: "Sarah" });
   await env.DB.prepare("update members set removed_at = 3 where id = ?").bind(sam.id).run();
-  const after = ok(await ledger.shelf(ok(await ledger.collectionsOf(natalie.id)).collections[0].id)).items;
+  const after = ok(await ledger.shelf(ok(await ledger.collectionsOf(natalie.id)).collections[0].id, null)).items;
   expect(after.find((i) => i.copyId === dune.copyId)!.holder).toEqual({ kind: "member", person: { id: sam.id, name: "Sam", pictureUrl: null, removed: true } });
+});
+
+// Natalie's Home library with one dated copy and one with only a creation time.
+async function datedShelf() {
+  const { ledger } = make();
+  const home = ok(await ledger.createCollection(natalie, "Home library")); // the first made is the default
+  await rawUnlabelled("c-dated", natalie.id, home.id, "Dated");
+  await rawUnlabelled("c-plain", natalie.id, home.id, "Plain");
+  await env.DB.prepare("update copies set added_at = 1234, created_at = 99 where id = 'c-dated'").run();
+  await env.DB.prepare("update copies set created_at = 55 where id = 'c-plain'").run();
+  return { ledger, home };
+}
+
+test("a shelf read by its owner carries each copy's Date Added, or its creation time when it has none", async () => {
+  const { ledger, home } = await datedShelf();
+  const items = ok(await ledger.shelf(home.id, natalie.id)).items;
+  expect(items.map((i) => [i.copyId, i.addedAt])).toEqual([["c-dated", 1234], ["c-plain", 55]]);
+});
+
+test("a shelf read by anyone else, or with no viewer, carries no dates", async () => {
+  const { ledger, home } = await datedShelf();
+  for (const viewer of [sam.id, null]) {
+    expect(ok(await ledger.shelf(home.id, viewer)).items.map((i) => i.addedAt)).toEqual([null, null]);
+  }
+});
+
+test("holding and candidates carry no dates", async () => {
+  const { ledger } = make();
+  const home = ok(await ledger.createCollection(natalie, "Home library"));
+  await rawUnlabelled("c-lent", natalie.id, home.id, "Lent", sam.id);
+  await env.DB.prepare("update copies set added_at = 1234 where id = 'c-lent'").run();
+  expect((await ledger.holding(sam)).map((i) => i.addedAt)).toEqual([null]);
 });

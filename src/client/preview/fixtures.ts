@@ -73,6 +73,7 @@ export const WALL: ShelfItem[] = WALL_BOOKS.map(([title, author, coverUrl], i) =
   holder: OUT[title] ?? { kind: "member", person: natalie },
   home: !OUT[title],
   collection: KIDS.has(title) ? WALL_COLLECTIONS[1] : TRANSLATED.has(title) ? WALL_COLLECTIONS[2] : WALL_COLLECTIONS[0],
+  addedAt: null,
 }));
 
 // A book's page: Natalie's own copy, a friend's copy that someone else has, one no one owns, and one with the long title.

@@ -48,7 +48,7 @@ test("after a replace the copy is listed once on its shelf and in holding, still
   ok(await ledger.replaceLabel(natalie, copyId, { code: fresh, replacing: old }));
   const { collections } = ok(await ledger.collectionsOf(natalie.id));
   expect(collections.map((k) => [k.count, k.unlabelled])).toEqual([[1, 0]]);
-  const shelf = ok(await ledger.shelf(collections[0].id));
+  const shelf = ok(await ledger.shelf(collections[0].id, null));
   expect(shelf.items.map((i) => [i.copyId, i.labelled])).toEqual([[copyId, true]]);
   expect((await ledger.holding(sam)).map((i) => [i.copyId, i.labelled])).toEqual([[copyId, true]]);
 });

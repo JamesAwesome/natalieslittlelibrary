@@ -1715,7 +1715,7 @@ test("release: no owner and no collection, the holder unchanged, off the shelf a
   expect(copy.owner).toBeNull();
   expect(copy.collection).toBeNull();
   expect((await eventsOf(copyId)).at(-1)).toEqual({ type: "released", actor_id: natalie.id, subject_member_id: null, subject_person_id: null });
-  expect(ok(await ledger.shelf(shelfId)).items).toEqual([]);
+  expect(ok(await ledger.shelf(shelfId, null)).items).toEqual([]);
   expect((await ledger.holding(natalie)).map((i) => i.copyId)).toEqual([copyId]);
 });
 

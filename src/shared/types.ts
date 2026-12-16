@@ -37,6 +37,7 @@ export type ShelfItem = {
   holder: Holder | null;
   home: boolean;
   collection: CollectionRef | null;
+  addedAt: number | null; // when the viewer added their own copy; null for anyone else's, so no one learns when a friend added a book
 }; // never a label code
 export type Shelf = { collection: CollectionSummary; owner: Person; items: ShelfItem[] };
 export type Candidates = { sameIsbn: ShelfItem | null; similar: ShelfItem[] };

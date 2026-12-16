@@ -230,9 +230,9 @@ async function ownedByActive(c: AppContext, result: { rejected: string } | { own
   return active.some((p) => p.id === result.owner.id) ? c.json(result) : notFound(c);
 }
 
-app.get("/api/collections/:id", member(async (c) => {
+app.get("/api/collections/:id", member(async (c, who) => {
   const id = idParam(c);
-  return id === null ? notFound(c) : ownedByActive(c, await c.var.services.ledger.shelf(id));
+  return id === null ? notFound(c) : ownedByActive(c, await c.var.services.ledger.shelf(id, who.id));
 }));
 
 app.get("/api/members", member(async (c) => c.json({ members: await c.var.services.membership.members() })));
