@@ -319,10 +319,63 @@ test("a shelf read by anyone else, or with no viewer, carries no dates", async (
   }
 });
 
-test("holding and candidates carry no dates", async () => {
+test("holding carries no dates", async () => {
   const { ledger } = make();
   const home = ok(await ledger.createCollection(natalie, "Home library"));
   await rawUnlabelled("c-lent", natalie.id, home.id, "Lent", sam.id);
   await env.DB.prepare("update copies set added_at = 1234 where id = 'c-lent'").run();
   expect((await ledger.holding(sam)).map((i) => i.addedAt)).toEqual([null]);
+});
+
+// A clock the test moves, so each event gets its own time.
+function clocked() {
+  let t = 1000;
+  const made = make({ now: () => t });
+  return { ...made, at: (n: number) => { t = n; } };
+}
+
+test("a copy that changed hands carries the new owner's date, never the previous owner's", async () => {
+  const { ledger, at } = clocked();
+  const codes = await mint(ledger, 3);
+  const home = ok(await ledger.createCollection(natalie, "Home library"));
+  const ids: string[] = [];
+  for (const [i, code] of codes.entries()) ids.push(ok(await ledger.add(sam, { code, book: { title: `T${i}`, authors: [] } })).copyId);
+  await env.DB.prepare("update copies set added_at = 1546300800000").run(); // Sam's Date Added: 2019
+  const Y2021 = 1_620_000_000_000, Y2022 = 1_650_000_000_000, Y2023 = 1_680_000_000_000, Y2024 = 1_710_000_000_000;
+  at(Y2021);
+  ok(await ledger.act(sam, { type: "give", copyId: ids[0], to: natalie.id }));
+  at(1_630_000_000_000);
+  ok(await ledger.act(natalie, { type: "claim", code: codes[1] }));
+  ok(await ledger.act(natalie, { type: "request", copyId: ids[1] }));
+  at(Y2022);
+  ok(await ledger.act(sam, { type: "approve", copyId: ids[1] }));
+  at(Y2023);
+  ok(await ledger.act(sam, { type: "release", copyId: ids[2] }));
+  at(Y2024);
+  ok(await ledger.act(natalie, { type: "adopt", code: codes[2] }));
+  const items = ok(await ledger.shelf(home.id, natalie.id)).items;
+  expect(items.map((i) => [i.copyId, i.addedAt]).sort()).toEqual([[ids[0], Y2021], [ids[1], Y2022], [ids[2], Y2024]].sort());
+  // and the Me tab files them under the same years
+  const byYear = (await ledger.stats(natalie)).addedByYear.filter((y) => y.count > 0);
+  expect(byYear).toEqual([{ year: 2021, count: 1 }, { year: 2022, count: 1 }, { year: 2024, count: 1 }]);
+});
+
+test("the owner of a lent copy gets its date; the borrower reading that shelf gets none", async () => {
+  const { ledger } = make();
+  const home = ok(await ledger.createCollection(natalie, "Home library"));
+  await rawUnlabelled("c-lent", natalie.id, home.id, "Lent", sam.id);
+  await env.DB.prepare("update copies set added_at = 1234 where id = 'c-lent'").run();
+  expect(ok(await ledger.shelf(home.id, natalie.id)).items.map((i) => i.addedAt)).toEqual([1234]);
+  expect(ok(await ledger.shelf(home.id, sam.id)).items.map((i) => i.addedAt)).toEqual([null]);
+});
+
+test("an ownerless copy keeps no date for whoever holds it", async () => {
+  const { ledger } = make();
+  const codes = await mint(ledger, 1);
+  const copyId = ok(await ledger.add(sam, { code: codes[0], book: { title: "Let go", authors: [] } })).copyId;
+  await env.DB.prepare("update copies set added_at = 1234").run();
+  ok(await ledger.act(natalie, { type: "claim", code: codes[0] }));
+  ok(await ledger.act(sam, { type: "release", copyId }));
+  const held = await ledger.holding(natalie);
+  expect(held.map((i) => [i.copyId, i.owner, i.addedAt])).toEqual([[copyId, null, null]]);
 });

@@ -20,9 +20,9 @@ added lately. Add both orders beside title, using data the library already has.
   Lowercase particles stay with the surname, so "Ursula K. Le Guin" files under L as "Le Guin". A trailing suffix
   ("Jr.", "Sr.", "II", "III", "IV") is skipped. A book with no author goes under "#". The A–Z rail jumps by surname
   letter, folded as title letters are today.
-- **Recently added:** newest first, under year headings (2026, 2025, …), with no rail. A copy's date is its Date
-  Added (`copies.added_at`) or, when it has none, the day it was added in the app (`copies.created_at`). This is the
-  same rule the Me tab's stats use.
+- **Recently added:** newest first, under year headings (2026, 2025, …), with no rail. A copy's date follows the
+  Me tab's stats: when it became the viewer's (the latest give, approval or adoption to them), else its Date Added
+  (`copies.added_at`), else the day it was paired in the app (`copies.created_at`).
 - The choice is remembered per wall along with the filter, in the same place (`sessionStorage`, per member and path).
   A place saved before this change restores as Title.
 
