@@ -216,8 +216,9 @@ html:has(.wall[data-chips]) {
     display: contents;
   }
 
-  /* The box now ends the line, so the menu hangs from Collection itself, not from the row's right edge. 20rem
-     keeps its left edge on screen at 35.5rem, where Collection's right edge sits furthest left. */
+  /* The box now ends the line, so the menu hangs from Collection itself, not from the row's right edge. With Sort
+     after it, Collection can sit mid-row, where a 20rem menu hung from its right edge would run past the left
+     gutter: ChipMenu measures on opening and, if so, sets data-align="start" to hang it from Collection's left edge. */
   .wall[data-find] .wall-collection {
     position: relative;
   }
@@ -226,6 +227,11 @@ html:has(.wall[data-chips]) {
     top: calc(100% + var(--space-2));
     right: 0;
     max-width: 20rem;
+  }
+
+  .wall[data-find] .wall-menu[data-align="start"] {
+    right: auto;
+    left: 0;
   }
 
   /* Grows from 9rem into what's spare rather than shrinking from 16rem: any shrink at all is shared with

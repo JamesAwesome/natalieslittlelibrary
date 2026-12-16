@@ -403,6 +403,39 @@ test("the menu stops above the tab bar and scrolls inside itself", () => {
   bar.remove();
 });
 
+// On a phone on its side Collection can sit mid-row, so a wide menu hung from its right edge would cross the left gutter.
+test("a menu that would run past the row's left edge hangs from its button's left edge, narrowed to fit", () => {
+  const spy = rects({
+    ".wall-chips": { left: 0, right: 568 },
+    '.wall-menu[data-align="start"]': { left: 128, right: 448 },
+    ".wall-menu": { left: -102, right: 216 },
+  });
+  const { unmount } = wall({ kind: "friend", title: "Ann" });
+  fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+  expect(screen.getByRole("menu")).toHaveAttribute("data-align", "start");
+  expect(screen.getByRole("menu").style.maxWidth).toBe("");
+  unmount();
+  spy.mockRestore();
+  // Flipped, it would now run past the right edge: it narrows to the room left.
+  rects({
+    ".wall-chips": { left: 0, right: 568 },
+    '.wall-menu[data-align="start"]': { left: 255, right: 575 },
+    ".wall-menu": { left: -21, right: 299 },
+  });
+  wall();
+  fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+  expect(screen.getByRole("menu")).toHaveAttribute("data-align", "start");
+  expect(screen.getByRole("menu").style.maxWidth).toBe("313px");
+});
+
+test("a menu that fits hung from its button's right edge stays there", () => {
+  rects({ ".wall-chips": { left: 0, right: 768 }, ".wall-menu": { left: 140, right: 460 } });
+  wall();
+  fireEvent.click(screen.getByRole("button", { name: "Collection" }));
+  expect(screen.getByRole("menu")).not.toHaveAttribute("data-align");
+  expect(screen.getByRole("menu").style.maxWidth).toBe("");
+});
+
 test("the pressed chip is scrolled into the strip, clear of its fade", () => {
   const spy = rects({ ".wall-status": { left: 0, right: 100 }, '[aria-pressed="true"]': { left: 150, right: 200 } });
   const { container } = wall({ filter: { status: "unlabelled", collectionId: null } });

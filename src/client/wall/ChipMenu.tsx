@@ -70,6 +70,21 @@ export function ChipMenu({ className, label, active, chip, buttonRef, children }
     if (m) {
       const floor = document.querySelector(".tab-bar")?.getBoundingClientRect().top ?? innerHeight;
       m.style.maxHeight = `${Math.max(88, floor - m.getBoundingClientRect().top - 8)}px`;
+      // Hung from its button's right edge, a menu can run past the row's left gutter on a phone on its side, where the
+      // button sits mid-row: hang it from the button's left edge instead (wall.css), narrowed to what is left before
+      // the right gutter. The gutters are the chips row's own padding.
+      const row = m.closest<HTMLElement>(".wall-chips");
+      if (row) {
+        const box = row.getBoundingClientRect();
+        const pad = getComputedStyle(row);
+        const start = box.left + (parseFloat(pad.paddingLeft) || 0);
+        const end = box.right - (parseFloat(pad.paddingRight) || 0);
+        if (m.getBoundingClientRect().left < start) {
+          m.dataset.align = "start";
+          const { left, right } = m.getBoundingClientRect();
+          if (right > end) m.style.maxWidth = `${Math.max(0, end - left)}px`;
+        }
+      }
     }
     focusInRow(entries()[0]);
     // A tap outside only closes the menu: the click it goes on to make (on a cover, a tab) is swallowed, once.

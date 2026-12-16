@@ -69,6 +69,8 @@ test("from 35.5rem Sort and the find box join the chips' line, and the box grows
   expect(decls(".wall[data-find] .wall-menu", wide)).toMatchObject({ right: "0", "max-width": "20rem" });
   // The menu hangs from Collection, not from the row's right edge, where the box now is.
   expect(decls(".wall[data-find] .wall-collection", wide).position).toBe("relative");
+  // Where hanging from its right edge would cross the left gutter, ChipMenu flips it to hang from the left.
+  expect(decls('.wall[data-find] .wall-menu[data-align="start"]', wide)).toMatchObject({ right: "auto", left: "0" });
 });
 
 test("under 35.5rem Sort comes first on the box's line and never gives way; the box takes the rest", () => {
