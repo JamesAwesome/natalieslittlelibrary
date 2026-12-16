@@ -40,9 +40,16 @@ test("round trips what was typed in the find box; a place saved before the box h
   expect(loadPlace(KEY)).toEqual({ filter: { status: "home", collectionId: null }, scrollY: 5 });
 });
 
-test("a saved sort comes back", () => {
-  savePlace(KEY, { filter: { status: "all", collectionId: null, sort: "author" }, scrollY: 0 });
-  expect(loadPlace(KEY)?.filter.sort).toBe("author");
+// Listed out, not taken from WALL_SORTS, so dropping a value from that list turns these red.
+test.each(["title", "author", "added"] as const)("a saved sort %s comes back", (sort) => {
+  savePlace(KEY, { filter: { status: "all", collectionId: null, sort }, scrollY: 0 });
+  expect(loadPlace(KEY)?.filter.sort).toBe(sort);
+});
+
+// Listed out too, so dropping a status from STATUSES turns this red.
+test.each(["all", "home", "out", "unlabelled"] as const)("a saved status %s comes back", (status) => {
+  savePlace(KEY, { filter: { status, collectionId: null }, scrollY: 0 });
+  expect(loadPlace(KEY)?.filter.status).toBe(status);
 });
 
 test("a place saved before sorting existed loads with no sort", () => {

@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { item, ann } from "../screens/shelfFixtures";
-import { ALL, RAIL_MARKS, RAIL_STRIP, applyFilter, countLine, groupWall, letterOf, markAt, matchesQuery, railLetters, showRail, sortKey, targetLetter } from "./model";
+import { ALL, WALL_SORTS, RAIL_MARKS, RAIL_STRIP, applyFilter, countLine, groupWall, letterOf, markAt, matchesQuery, railLetters, showRail, sortKey, targetLetter } from "./model";
 
 const titled = (copyId: string, title: string) => item({ copyId, book: { isbn: null, title, authors: [], coverUrl: null } });
+
+test("the sort menu's values are title, author and added", () => {
+  expect([...WALL_SORTS]).toEqual(["title", "author", "added"]);
+});
 
 describe("sortKey and letterOf", () => {
   test("drops a leading article but never leaves an empty key", () => {

@@ -20,7 +20,8 @@ function plainLetter(s: string): string {
   return /^[A-Z]$/.test(first) ? first : "#";
 }
 
-export type WallSort = "title" | "author" | "added";
+export const WALL_SORTS = ["title", "author", "added"] as const;
+export type WallSort = (typeof WALL_SORTS)[number];
 /** `id` is the h2's element id; `heading` is what it shows. */
 export type WallGroup<T> = { id: string; heading: string; items: T[] };
 
